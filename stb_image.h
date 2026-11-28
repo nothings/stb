@@ -5611,8 +5611,9 @@ static void *stbi__bmp_load(stbi__context *s, int *x, int *y, int *comp, int req
    if (stbi__bmp_parse_header(s, &info) == NULL)
       return NULL; // error code already set
 
-   if (s->img_y > STBI_MAX_DIMENSIONS || (int)s->img_y < -STBI_MAX_DIMENSIONS || !s->img_y ||
-       s->img_x > STBI_MAX_DIMENSIONS || s->img_x <= 0) {
+   // s->img_[xy] are unsigned
+   if ((int)s->img_y > STBI_MAX_DIMENSIONS || (int)s->img_y < -STBI_MAX_DIMENSIONS || !s->img_y ||
+       s->img_x > STBI_MAX_DIMENSIONS || !s->img_x) {
       return stbi__errpuc("bad size","Invalid image dimensions (corrupt?)");
    }
 
