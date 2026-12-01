@@ -224,7 +224,8 @@ static int stb_include_find_includes(char *text, include_info **plist)
                   ++s;
                }
                if (*s) s += 2;
-            }
+            } else
+               ++s; // lone '/' (e.g. division)
          } else
             ++s;
       }
