@@ -164,6 +164,7 @@ CREDITS:
       Andrew Kensler
       Sanjay Nambiar
       github:Nevermore1994
+      github:lingyicute
 
 LICENSE
 
@@ -926,10 +927,10 @@ static int stbi_write_hdr_core(stbi__write_context *s, int x, int y, int comp, f
 
       s->func(s->context, buffer, (int) (dst - buffer));
       if (stride_in_bytes == 0)
-         stride_in_bytes = comp*x;
+         stride_in_bytes = (ptrdiff_t) comp * x * (ptrdiff_t) sizeof(float);
 
       for(i=0; i < y; i++)
-         stbiw__write_hdr_scanline(s, x, comp, scratch, data + stride_in_bytes*(stbi__flip_vertically_on_write ? y-1-i : i));
+         stbiw__write_hdr_scanline(s, x, comp, scratch, (float *) ((char *) data + stride_in_bytes*(stbi__flip_vertically_on_write ? y-1-i : i)));
       STBIW_FREE(scratch);
       return 1;
    }
