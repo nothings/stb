@@ -1,4 +1,4 @@
-/* stb_ds.h - v0.98 - public domain data structures - Sean Barrett 2019
+/* stb_ds.h - v0.99pre - public domain data structures - Sean Barrett 2019
 
    This is a single-header-file library that provides easy-to-use
    dynamic arrays and hash tables for C (also works in C++).
@@ -448,6 +448,15 @@ CREDITS
 #define arrcap      stbds_arrcap
 #define arrsetcap   stbds_arrsetcap
 #define arrclear    stbds_arrclear
+#define arrinsarr   stbds_arrinsarr
+#define arrinscount stbds_arrinscount
+#define arrappendarr   stbds_arrappendarr
+#define arrappendcount stbds_arrappendcount
+#define arrappendfree stbds_arrappendfree
+#define arrinsfree    stbds_arrinsfree
+#define arrcat      stbds_arrcat
+#define arrstrcat   stbds_arrstrcat
+#define arrslice    stbds_arrslice
 
 #define hmput       stbds_hmput
 #define hmputs      stbds_hmputs
@@ -571,26 +580,40 @@ extern void * stbds_hminit_impl(void *a, size_t elemsize);
 #define stbds_temp(t)    stbds_header(t)->temp
 #define stbds_temp_key(t) (*(char **) stbds_header(t)->hash_table)
 
+#define stbds_is_str(a)        (sizeof (a)[0] == 1)
+#define stbds_is_null_str(a)   (stbds_is_str(a) && (a)==0)
+#define stbds_str_nul_n(a,n)   (stbds_is_str(a) ? *(char*)&(a)[stbds_header(a)->length+(n)]=0 : 0) // has to compile even when `a` points to a type like a struct, even though we won't USE it that way
+#define stbds_str_nul(a)       stbds_str_nul_n((a),0)
+
 #define stbds_arrsetcap(a,n)   (stbds_arrgrow(a,0,n))
-#define stbds_arrsetlen(a,n)   (((ptrdiff_t) stbds_arrcap(a) < (ptrdiff_t) (n) ? stbds_arrsetcap((a),(size_t)(n)),0 : 0), (a) ? stbds_header(a)->length = (size_t) (n) : 0)
-#define stbds_arrclear(a)      ((a) ? stbds_header(a)->length = 0 : 0)
+#define stbds_arrsetlen(a,n)   (((ptrdiff_t) stbds_arrcap(a) < (ptrdiff_t) (n) || stbds_is_null_str(a) ? stbds_arrsetcap((a),(size_t)(n)),0 : 0), stbds_str_nul(a), (a) ? stbds_header(a)->length = (size_t) (n) : 0)
+#define stbds_arrclear(a)      (stbds_is_null_str(a) ? stbds_arr_setlen(a,0) : 0, stbds_str_nul(a), (a) ? stbds_header(a)->length = 0 : 0)
 #define stbds_arrcap(a)        ((a) ? stbds_header(a)->capacity : 0)
 #define stbds_arrlen(a)        ((a) ? (ptrdiff_t) stbds_header(a)->length : 0)
 #define stbds_arrlenu(a)       ((a) ?             stbds_header(a)->length : 0)
-#define stbds_arrput(a,v)      (stbds_arrmaybegrow(a,1), (a)[stbds_header(a)->length] = (v), (a)[stbds_header(a)->length++])
+#define stbds_arrput(a,v)      (stbds_arrmaybegrow(a,1), stbds_str_nul(a), a[stbds_header(a)->length] = (v), (a)[stbds_header(a)->length++])
 #define stbds_arrpush          stbds_arrput  // synonym
 #define stbds_arrpop(a)        (stbds_header(a)->length--, (a)[stbds_header(a)->length])
 #define stbds_arraddn(a,n)     ((void)(stbds_arraddnindex(a, n)))    // deprecated, use one of the following instead:
-#define stbds_arraddnptr(a,n)  (stbds_arrmaybegrow(a,n), (n) ? (stbds_header(a)->length += (n), &(a)[stbds_header(a)->length-(n)]) : (a))
-#define stbds_arraddnindex(a,n)(stbds_arrmaybegrow(a,n), (n) ? (stbds_header(a)->length += (n), stbds_header(a)->length-(n)) : stbds_arrlen(a))
+#define stbds_arraddnptr(a,n)  (stbds_arrmaybegrow(a,n), stbds_str_nul_n((a),(n)), (n) ? (stbds_header(a)->length += (n), &(a)[stbds_header(a)->length-(n)]) : (a))
+#define stbds_arraddnindex(a,n)(stbds_arrmaybegrow(a,n), stbds_str_nul_n((a),(n)), (n) ? (stbds_header(a)->length += (n), stbds_header(a)->length-(n)) : stbds_arrlen(a))
 #define stbds_arraddnoff       stbds_arraddnindex
 #define stbds_arrlast(a)       ((a)[stbds_header(a)->length-1])
 #define stbds_arrfree(a)       (stbds_arrfreef(a),(a)=NULL) // do not call STBDS_FREE directly as this is in the header file, so may not be defined!
 #define stbds_arrdel(a,i)      stbds_arrdeln(a,i,1)
-#define stbds_arrdeln(a,i,n)   (memmove(&(a)[i], &(a)[(i)+(n)], sizeof *(a) * (stbds_header(a)->length-(n)-(i))), stbds_header(a)->length -= (n))
-#define stbds_arrdelswap(a,i)  ((a)[i] = stbds_arrlast(a), stbds_header(a)->length -= 1)
-#define stbds_arrinsn(a,i,n)   (stbds_arraddn((a),(n)), memmove(&(a)[(i)+(n)], &(a)[i], sizeof *(a) * (stbds_header(a)->length-(n)-(i))))
-#define stbds_arrins(a,i,v)    (stbds_arrinsn((a),(i),1), (a)[i]=(v))
+#define stbds_arrdeln(a,i,n)   (memmove(&(a)[i], &(a)[(i)+(n)], sizeof *(a) * (stbds_header(a)->length-(n)-(i))), stbds_str_nul_n((a),-(n)), stbds_header(a)->length -= (n))
+#define stbds_arrdelswap(a,i)  ((a)[i] = stbds_arrlast(a), stbds_str_nul_n((a),-1), stbds_header(a)->length -= 1)
+#define stbds_arrinsn(a,i,n)   ((a) ? stbds_temp(a)=(i) : 0, stbds_arraddn((a),(n)), memmove(&(a)[stbds_temp(a)+(n)], &(a)[stbds_temp(a)], sizeof *(a) * (stbds_header(a)->length-(n)-stbds_temp(a))))
+#define stbds_arrins(a,i,v)    (stbds_arrinsn((a),(i),1), (a)[stbds_temp(a)]=(v)) // stbds_temp == i
+
+#define stbds_arrinsarr(a,i,b)       stbds_arrinscount((a),(i),(b),arrlen(b))
+#define stbds_arrinscount(a,i,p,n)   (stbds_arrinsn((a),(i),(n)), memmove(&(a)[stbds_temp(a)], (p), (n)*sizeof((a)[0])))
+#define stbds_arrappendcount(a,p,n)  memmove(stbds_arraddnptr((a),(n)), (p), (n)*sizeof((a)[0]))
+#define stbds_arrappendarr(a,b)      stbds_arrappendcount((a), (b), arrlen(b))
+#define stbds_arrcat(a,b)            stbds_arrappendarr((a),(b))
+#define stbds_arrstrcat(a,b)         stbds_arrappendcount((a),(b),strlen(b))
+#define stbds_arrappendfree(a,b)     (stbds_arrappendarr((a),(b)), stbds_arrfree(b))
+#define stbds_arrinsfree(a,i,b)      (stbds_arrinsarr((a),(i),(b)), stbds_arrfree(b))
 
 #define stbds_arrmaybegrow(a,n)  ((!(a) || stbds_header(a)->length + (n) > stbds_header(a)->capacity) \
                                   ? (stbds_arrgrow(a,n,0),0) : 0)
@@ -820,6 +843,7 @@ void *stbds_arrgrowf(void *a, size_t elemsize, size_t addlen, size_t min_cap)
 {
   void *b;
   size_t min_len = stbds_arrlen(a) + addlen;
+  int extra = (elemsize==1 ? 1 : 0); // bytecount for trailing NUL if byte string
 
   // compute the minimum capacity needed
   if (min_len > min_cap)
@@ -837,7 +861,7 @@ void *stbds_arrgrowf(void *a, size_t elemsize, size_t addlen, size_t min_cap)
   //if (num_prev < 65536) if (a) prev_allocs[num_prev++] = (int *) ((char *) a+1);
   //if (num_prev == 2201)
   //  num_prev = num_prev;
-  b = STBDS_REALLOC(NULL, (a) ? stbds_header(a) : 0, elemsize * min_cap + sizeof(stbds_array_header));
+  b = STBDS_REALLOC(NULL, (a) ? stbds_header(a) : 0, elemsize * min_cap + sizeof(stbds_array_header) + extra);
   //if (num_prev < 65536) prev_allocs[num_prev++] = (int *) (char *) b;
   b = (char *) b + sizeof(stbds_array_header);
   if (a == NULL) {
@@ -1679,6 +1703,17 @@ char *strkey(int n)
    return buffer;
 }
 
+void str_test(char *a, char *ref)
+{
+   if (ref == 0)
+      STBDS_ASSERT(a == 0);
+   else {
+      STBDS_ASSERT(arrlen(a) == (int) strlen(ref));
+      STBDS_ASSERT(0 == memcmp(a, ref, arrlen(a)));
+      STBDS_ASSERT(0 == strcmp(a, ref));
+   }
+}
+
 void stbds_unit_tests(void)
 {
 #if defined(_MSC_VER) && _MSC_VER <= 1200 && defined(__cplusplus)
@@ -1696,6 +1731,7 @@ void stbds_unit_tests(void)
   stbds_string_arena                        sa            ;
   int key3[2] = { 1,2 };
   ptrdiff_t temp;
+  char *a,*b;
 
   int i,j;
   memset(&sa, 0, sizeof(sa));
@@ -1731,6 +1767,20 @@ void stbds_unit_tests(void)
       STBDS_ASSERT(arr[4] == 4);
     arrfree(arr);
   }
+
+  a = 0, b = 0;
+  arrappendcount(a, "foo", 3); str_test(a, "foo");
+  arrappendcount(a, "bar", 3); str_test(a, "foobar");
+  arrinscount(a, 3, "baz", 3); str_test(a, "foobazbar");
+  arrfree(a);
+
+  arrstrcat(a, "foo"); str_test(a, "foo");
+  arrstrcat(b, "bar"); str_test(b, "bar");
+  arrcat(a,b);         str_test(a, "foobar");
+  arrappendfree(a,b);  str_test(a, "foobarbar"); str_test(b,0);
+  arrstrcat(b, "baz"); str_test(b, "baz");
+  arrinsfree(a, 6, b); str_test(a, "foobarbazbar"); str_test(b,0);
+  arrfree(a);
 
   intmap = hminit(intmap);
   i = 2;

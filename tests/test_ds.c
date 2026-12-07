@@ -3,7 +3,6 @@
 #define _CRT_NONSTDC_NO_DEPRECATE
 #define _CRT_NON_CONFORMING_SWPRINTFS
 
-
 //#define STBDS_INTERNAL_SMALL_BUCKET    // make 64-bit bucket fit both keys and hash bits
 //#define STBDS_SIPHASH_2_4     // performance test 1_3 against 2_4
 //#define STBDS_INTERNAL_BUCKET_START    // don't bother offseting differently within bucket for different hash values
@@ -16,7 +15,7 @@
 #define STB_DEFINE
 #define STB_NO_REGISTRY
 #include "../stb.h"
-#endif
+#endif // DS_PERF
 
 #define STBDS_UNIT_TESTS
 #ifdef DS_TEST
@@ -68,6 +67,9 @@ int main(int argc, char **argv)
   stbds_unit_tests();
   arrins(temp, 0, 'a');
   arrins(temp, arrlen(temp), 'b');
+  //arrput(temp, 'b');
+  assert(temp[0] == 'a');
+  assert(temp[1] == 'b');
   churn(0,100,1);
   churn(3,7,50000);
   churn(3,15,50000);
