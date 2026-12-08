@@ -1124,7 +1124,7 @@ static char *stbds_arrvsprintf_callback(const char *buf, void *user, int len)
 
 char *stbds_arrvsprintf(const char *fmt, va_list va)
 {
-   char buffer[250];
+   char buffer[STB_SPRINTF_MIN];
    char *out = NULL;
    char **address = &out;
 
