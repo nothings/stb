@@ -2134,7 +2134,7 @@ static int residue_decode(vorb *f, Codebook *book, float *target, int offset, in
    return TRUE;
 }
 
-#define RESIDUE_PARTITION_LIMIT 1024 // this is generous from my testing
+#define RESIDUE_PARTITION_LIMIT 8192 // this is generous from my testing
 
 // n is 1/2 of the blocksize --
 // specification: "Correct per-vector decode length is [n]/2"
