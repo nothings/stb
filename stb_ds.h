@@ -1,4 +1,4 @@
-/* stb_ds.h - v0.99pre3 - public domain data structures - Sean Barrett 2019
+/* stb_ds.h - v0.99pre4 - public domain data structures - Sean Barrett 2019
 
    This is a single-header-file library that provides easy-to-use
    dynamic arrays and hash tables for C (also works in C++).
@@ -75,6 +75,10 @@ DOCUMENTATION
 
       Access the i'th item of a dynamic array 'foo' of type T, T* foo:
         foo[i]
+
+    C-string compatibility:
+      If sizeof(T) is 1, then a 0-byte will automatically be created after the
+      last array element by all functions, not counted in arrlen().
 
     Functions (actually macros)
 
@@ -154,13 +158,10 @@ DOCUMENTATION
           Returns the number of total elements the array can contain without
           needing to be reallocated.
 
-    C-string compatibility:
-      If sizeof(T) is 1, then a 0-byte will automatically be kept at the end
-      of the array, but not counted in arrlen().
-
     Multi-array functions (actually macros):
       arrslice
       arrslicestep:
+      arrslicetoend:
         T *arrslice(T *a, int i, int j);
         T *arrslicestep(T *a, int i, int j, int k);
         T *arrslicetoend(T *a, int i, int k);
@@ -218,7 +219,6 @@ DOCUMENTATION
               arrinsfree(a, 0, arrslice(b,3,5))
           so use arrappendslice() and arrinsslice() instead.
 
-
       arrappendslice:
       arrinsertslice:
         T *arrappendslice(T *a, T *b, int i, int j, int k);
@@ -228,6 +228,13 @@ DOCUMENTATION
           described in arrslice(). You can safely use macros to compute w,i,j,k.
           Note that if k==1, arrinsertcount() does a similar thing more efficiently.
 
+      arrsprintf
+      arrvsprintf
+        char *arrsprintf(char *fmt, ...)
+        char *arrvsprintf(char *fmt, va_list)
+          Requires stb_sprintf.h to be #included before the include of this
+          file that generates the implemenation (with STB_DS_IMPLEMENTATION).
+          Does conventional sprintf formatting as implemented by stb_sprintf.h.
 
   Hash maps & String hash maps
 
@@ -536,6 +543,8 @@ CREDITS
 #define arrslicetoend  stbds_arrslicetoend
 #define arrappendslice stbds_arrappendslice
 #define arrinsertslice stbds_arrinsertslice
+#define arrsprintf     stbds_arrsprintf
+#define arrvsprintf    stbds_arrvsprintf
 
 #define hmput       stbds_hmput
 #define hmputs      stbds_hmputs
@@ -599,6 +608,10 @@ CREDITS
 extern "C" {
 #endif
 
+#include <stdarg.h>
+extern char *stbds_sprintf(char *fmt, ...);
+extern char *stbds_vsprintf(char *fmt, va_list va);
+
 // for security against attackers, seed the library with a random number, at least time() but stronger is better
 extern void stbds_rand_seed(size_t seed);
 
@@ -621,7 +634,7 @@ extern void stbds_unit_tests(void);
 
 extern void * stbds_arrgrowf(void *a, size_t elemsize, size_t addlen, size_t min_cap);
 extern void * stbds_arrslicef(void *a, size_t elemsize, ptrdiff_t start, ptrdiff_t end, ptrdiff_t step, int mode);
-extern void * stbds_insertarrslicef(void *a, size_t elemsize, ptrdiff_t where, void *b, ptrdiff_t start, ptrdiff_t end, ptrdiff_t step);
+extern void * stbds_arrinsertslicef(void *a, size_t elemsize, ptrdiff_t where, void *b, ptrdiff_t start, ptrdiff_t end, ptrdiff_t step);
 extern void   stbds_arrfreef(void *a);
 extern void   stbds_hmfree_func(void *p, size_t elemsize);
 extern void * stbds_hmget_key(void *a, size_t elemsize, const void *key, size_t keysize, int mode);
@@ -701,7 +714,7 @@ extern void * stbds_hminit_impl(void *a, size_t elemsize);
 #define stbds_arrappendslice(a,b,i,j,k)   ((a) = stbds_arrinsertslicef_wrapper((a),sizeof*(a),stbds_arrlen(a),(b),(i),(j),(k)))
 #define stbds_arrinsertslice(a,w,b,i,j,k) ((a) = stbds_arrinsertslicef_wrapper((a),sizeof*(a),(w),(b),(i),(j),(k)))
 
-#define stbds_arrmaybegrow(a,n)  ((!(a) || stbds_header(a)->length + (n) > stbds_header(a)->capacity) \
+#define stbds_arrmaybegrow(a,n)  (((a)==NULL || stbds_header(a)->length + (n) > stbds_header(a)->capacity) \
                                   ? (stbds_arrgrow(a,n,0),0) : 0)
 
 #define stbds_arrgrow(a,b,c)   ((a) = stbds_arrgrowf_wrapper((a), sizeof *(a), (b), (c)))
@@ -859,7 +872,7 @@ template<class T> static T * stbds_arrslicef_wrapper(T *a, size_t elemsize, ptrd
   return (T*)stbds_arrslicef((void*)a, elemsize, start, end, step, mode);
 }
 template<class T> static T * stbds_arrinsertslicef_wrapper(T *a, size_t elemsize, ptrdiff_t w, T *b, ptrdiff_t start, ptrdiff_t end, ptrdiff_t step) {
-  return (T*)stbds_insertarrslicef((void*)a, elemsize, w, b, start, end, step);
+  return (T*)stbds_arrinsertslicef((void*)a, elemsize, w, b, start, end, step);
 }
 template<class T> static T * stbds_hmget_key_wrapper(T *a, size_t elemsize, const void *key, size_t keysize, int mode) {
   return (T*)stbds_hmget_key((void*)a, elemsize, key, keysize, mode);
@@ -1004,12 +1017,14 @@ void * stbds_arrslicef(void *a, size_t elemsize, ptrdiff_t start, ptrdiff_t end,
    
    absstep = (step < 0 ? -step : step);
 
-   if (absstep != 1) {
-      count = (count + absstep-1) / absstep;
-      // e.g. [1,4,4] => (3+4-1)/4 => 6/4 = 1   ( 1,   )
-      //      [1,5,4] => (4+4-1)/4 => 7/4 = 1   ( 1,   )
-      //      [1,6,4] => (5+4-1)/4 => 8/4 = 2   ( 1,5, )
+   if (absstep != 1 && count > 0) {
+      count = (count-1) / absstep + 1;
+      // e.g. (1,4,4) => (3-1)/4+1 => 2/4 = 1   [ 1,   ]
+      //      (1,5,4) => (4-1)/4+1 => 3/4 = 1   [ 1,   ]
+      //      (1,6,4) => (5-1)/4+1 => 4/4 = 2   [ 1,5, ]
    }
+   if (count < 0)
+      count = 0;
 
    b = STBDS_REALLOC(NULL, NULL, sizeof(stbds_array_header) + elemsize * count + extra);
    b = (char *) b + sizeof(stbds_array_header);
@@ -1060,9 +1075,8 @@ void * stbds_arrinsertslicef(void *a, size_t elemsize, ptrdiff_t where, void *b,
    
    absstep = (step < 0 ? -step : step);
 
-   if (absstep != 1) {
-      count = (count + absstep-1) / absstep;
-   }
+   if (absstep != 1 && count > 0)
+      count = (count-1) / absstep + 1;
 
    if (count <= 0)
       return a;
@@ -1100,6 +1114,39 @@ void stbds_arrfreef(void *a)
   if (a != NULL)
     STBDS_FREE(NULL, stbds_header(a));
 }
+
+#ifdef STB_SPRINTF_H_INCLUDE
+
+static char *stbds_arrvsprintf_callback(const char *buf, void *user, int len)
+{
+   char **address = (char **) user;
+   char *out = *address;
+   out = stbds_arrappendcount(out, buf, len);
+   *address = out;
+   return (char *) buf;
+}
+
+char *stbds_arrvsprintf(const char *fmt, va_list va)
+{
+   char buffer[250];
+   char *out = NULL;
+   char **address = &out;
+
+   stbsp_vsprintfcb(stbds_arrvsprintf_callback, address, buffer, fmt, va);
+
+   return out;
+}
+
+char *stbds_arrsprintf(const char *fmt, ...)
+{
+   char *res;
+   va_list va;
+   va_start(va,fmt);
+   res = stbds_arrvsprintf(fmt, va);
+   va_end(va);
+   return res;
+}
+#endif
 
 //
 // stbds_hm hash table implementation

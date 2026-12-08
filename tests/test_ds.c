@@ -17,7 +17,6 @@
 #include "../stb.h"
 #endif // DS_PERF
 
-#define STBDS_UNIT_TESTS
 #ifdef DS_TEST
 #define STBDS_SMALL_BUCKET
 #endif
@@ -31,6 +30,12 @@
 #include <assert.h>
 #endif
 
+#include "../stb_ds.h"
+
+#define STB_SPRINTF_IMPLEMENTATION
+#include "stb_sprintf.h"
+
+#define STBDS_UNIT_TESTS
 #define STB_DS_IMPLEMENTATION
 #include "../stb_ds.h"
 
@@ -70,6 +75,8 @@ int main(int argc, char **argv)
   //arrput(temp, 'b');
   assert(temp[0] == 'a');
   assert(temp[1] == 'b');
+  temp = arrsprintf("%s %s %d", "foo", "bar", 5);
+  assert(0==strcmp(temp, "foo bar 5"));
   churn(0,100,1);
   churn(3,7,50000);
   churn(3,15,50000);
