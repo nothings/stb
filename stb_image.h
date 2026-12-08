@@ -2020,6 +2020,7 @@ typedef struct
    stbi_uc  size[257];
    unsigned int maxcode[18];
    int    delta[17];   // old 'firstsymbol' - old 'firstcode'
+   int    first_slow; // first code length to check on slow path
 } stbi__huffman;
 
 typedef struct
@@ -2119,6 +2120,16 @@ static int stbi__build_huffman(stbi__huffman *h, int *count)
          }
       }
    }
+
+   // by default, table entry 255 means "not accelerated" and we assume the code length
+   // for the fast path must be >FAST_BITS
+   h->first_slow = FAST_BITS + 1;
+
+   // but if our table has all 256 entries occupied, we need to make sure that our slow
+   // path checks the code length for the real 255 so we decode it correctly when it occurs.
+   if (k == 256 && h->size[255] < h->first_slow)
+       h->first_slow = h->size[255];
+
    return 1;
 }
 
@@ -2199,7 +2210,7 @@ stbi_inline static int stbi__jpeg_huff_decode(stbi__jpeg *j, stbi__huffman *h)
    // wants to be compared against something shifted to have 16;
    // that way we don't need to shift inside the loop.
    temp = j->code_buffer >> 16;
-   for (k=FAST_BITS+1 ; ; ++k)
+   for (k=h->first_slow; ; ++k)
       if (temp < h->maxcode[k])
          break;
    if (k == 17) {
