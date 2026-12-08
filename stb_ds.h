@@ -161,10 +161,9 @@ DOCUMENTATION
     Multi-array functions (actually macros):
       arrslice
       arrslicestep:
-      arrslicetoend:
         T *arrslice(T *a, int i, int j);
         T *arrslicestep(T *a, int i, int j, int k);
-        T *arrslicetoend(T *a, int i);
+        T *arrslicetoend(T *a, int i, int k);
           Returns a new dynamic array which is a slice (subsequence) of the array a
           from i..j stepping by k. Uses python's slicing rules, where length of array is `len`:
             if k is not provided or is 0, k = 1
@@ -174,7 +173,7 @@ DOCUMENTATION
             final i,j are clamped to 0..len inclusive
             if step is negative, i,j are clamped to -1..len-1
             output elements are input elements i+n*k for n = 0..output_count exclusive
-          arrslicetoend() is equivalent to just passing arrlen(a) as j.
+          arrslicetoend() is equivalent to just passing j=arrlen(a) when k >= 0, and does obvious thing if k < 0
 
       arrappendcount:
         T *arrappendcount(T *a, T *b, int count)
@@ -530,6 +529,7 @@ CREDITS
 #define arrstrcat      stbds_arrstrcat
 #define arrslice       stbds_arrslice
 #define arrslicestep   stbds_arrslicestep
+#define arrslicetoend  stbds_arrslicetoend
 #define arrappendslice stbds_arrappendslice
 #define arrinsertslice stbds_arrinsertslice
 
@@ -616,7 +616,7 @@ extern void stbds_unit_tests(void);
 //
 
 extern void * stbds_arrgrowf(void *a, size_t elemsize, size_t addlen, size_t min_cap);
-extern void * stbds_arrslicef(void *a, size_t elemsize, ptrdiff_t start, ptrdiff_t end, ptrdiff_t step);
+extern void * stbds_arrslicef(void *a, size_t elemsize, ptrdiff_t start, ptrdiff_t end, ptrdiff_t step, int mode);
 extern void * stbds_insertarrslicef(void *a, size_t elemsize, ptrdiff_t where, void *b, ptrdiff_t start, ptrdiff_t end, ptrdiff_t step);
 extern void   stbds_arrfreef(void *a);
 extern void   stbds_hmfree_func(void *p, size_t elemsize);
@@ -692,7 +692,8 @@ extern void * stbds_hminit_impl(void *a, size_t elemsize);
 #define stbds_arrappendfree(a,b)     (stbds_arrappendarr((a),(b)), stbds_arrfree(b))
 #define stbds_arrinsfree(a,i,b)      (stbds_arrinsarr((a),(i),(b)), stbds_arrfree(b))
 #define stbds_arrslice(a,x,y)        stbds_arrslicestep((a),(x),(y),1)
-#define stbds_arrslicestep(a,x,y,z)  stbds_arrslicef_wrapper((a),sizeof*(a),(x),(y),(z))
+#define stbds_arrslicestep(a,x,y,z)  stbds_arrslicef_wrapper((a),sizeof*(a),(x),(y),(z),0)
+#define stbds_arrslicetoend(a,i,k)   stbds_arrslicef_wrapper((a),sizeof*(a),(i),0,(k),1)
 #define stbds_arrappendslice(a,b,i,j,k)   ((a) = stbds_arrinsertslicef_wrapper((a),sizeof*(a),stbds_arrlen(a),(b),(i),(j),(k)))
 #define stbds_arrinsertslice(a,w,b,i,j,k) ((a) = stbds_arrinsertslicef_wrapper((a),sizeof*(a),(w),(b),(i),(j),(k)))
 
@@ -850,8 +851,8 @@ enum
 template<class T> static T * stbds_arrgrowf_wrapper(T *a, size_t elemsize, size_t addlen, size_t min_cap) {
   return (T*)stbds_arrgrowf((void *)a, elemsize, addlen, min_cap);
 }
-template<class T> static T * stbds_arrslicef_wrapper(T *a, size_t elemsize, ptrdiff_t start, ptrdiff_t end, ptrdiff_t step) {
-  return (T*)stbds_arrslicef((void*)a, elemsize, start, end, step);
+template<class T> static T * stbds_arrslicef_wrapper(T *a, size_t elemsize, ptrdiff_t start, ptrdiff_t end, ptrdiff_t step, int mode) {
+  return (T*)stbds_arrslicef((void*)a, elemsize, start, end, step, mode);
 }
 template<class T> static T * stbds_arrinsertslicef_wrapper(T *a, size_t elemsize, ptrdiff_t w, T *b, ptrdiff_t start, ptrdiff_t end, ptrdiff_t step) {
   return (T*)stbds_insertarrslicef((void*)a, elemsize, w, b, start, end, step);
@@ -965,7 +966,7 @@ void *stbds_arrgrowf(void *a, size_t elemsize, size_t addlen, size_t min_cap)
   return b;
 }
 
-void * stbds_arrslicef(void *a, size_t elemsize, ptrdiff_t start, ptrdiff_t end, ptrdiff_t step)
+void * stbds_arrslicef(void *a, size_t elemsize, ptrdiff_t start, ptrdiff_t end, ptrdiff_t step, int mode)
 {
    ptrdiff_t len = stbds_arrlen(a);
    ptrdiff_t count = 0, absstep;
@@ -979,6 +980,13 @@ void * stbds_arrslicef(void *a, size_t elemsize, ptrdiff_t start, ptrdiff_t end,
       end = len + end;
    if (step == 0)
       step = 1;
+
+   if (mode == 1) {
+      if (step > 0)
+         end = len;
+      else
+         end = -1;
+   }
 
    if (step > 0) {
       start = (start < 0 ? 0 : start > len ? len : start);
@@ -1996,6 +2004,8 @@ void stbds_unit_tests(void)
   b = arrslicestep(a, 6, 3, -1);  str_test(b, "bra"); arrfree(b);
   b = arrslicestep(a, 8, 2, -2);  str_test(b, "zba"); arrfree(b);
   b = arrslicestep(a, -1, 0, -1); str_test(b, "rabzabraboo"); arrfree(b); 
+  b = arrslicetoend(a, -1,-1);    str_test(b, "rabzabraboof"); arrfree(b);
+  b = arrslicetoend(a, -2,1);     str_test(b, "ar"); arrfree(b);
   arrfree(a);
 
   arrstrcat(a, "foobar"); str_test(a, "foobar");
