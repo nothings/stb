@@ -234,7 +234,8 @@ DOCUMENTATION
         char *arrvsprintf(char *fmt, va_list)
           Requires stb_sprintf.h to be #included before the include of this
           file that generates the implemenation (with STB_DS_IMPLEMENTATION).
-          Does conventional sprintf formatting as implemented by stb_sprintf.h.
+          Does conventional sprintf formatting as implemented by stb_sprintf.h,
+          into a dynamic array of char *.
 
   Hash maps & String hash maps
 
@@ -983,13 +984,15 @@ void *stbds_arrgrowf(void *a, size_t elemsize, size_t addlen, size_t min_cap)
   return b;
 }
 
-void * stbds_arrslicef(void *a, size_t elemsize, ptrdiff_t start, ptrdiff_t end, ptrdiff_t step, int mode)
+typedef struct
 {
-   ptrdiff_t len = stbds_arrlen(a);
+   int start, count, step;
+} stbds__slicedata;
+
+static ptrdiff_t stbds__compute_slice(ptrdiff_t len, ptrdiff_t *pstart, ptrdiff_t *pend, ptrdiff_t *pstep, int mode)
+{
+   ptrdiff_t start = *pstart, end = *pend, step = *pstep;
    ptrdiff_t count = 0, absstep;
-   void *b;
-   int extra = (elemsize==1 ? 1 : 0); // bytecount for trailing NUL if byte string
-   ptrdiff_t i;
 
    if (start < 0)
       start = len + start;
@@ -1014,7 +1017,7 @@ void * stbds_arrslicef(void *a, size_t elemsize, ptrdiff_t start, ptrdiff_t end,
       end   = (end   < -1 ? -1 : end   >= len ? len-1 : end  );
       count = start - end;
    }
-   
+
    absstep = (step < 0 ? -step : step);
 
    if (absstep != 1 && count > 0) {
@@ -1023,8 +1026,25 @@ void * stbds_arrslicef(void *a, size_t elemsize, ptrdiff_t start, ptrdiff_t end,
       //      (1,5,4) => (4-1)/4+1 => 3/4 = 1   [ 1,   ]
       //      (1,6,4) => (5-1)/4+1 => 4/4 = 2   [ 1,5, ]
    }
+
    if (count < 0)
       count = 0;
+
+   *pstart = start;
+   *pend   = end;
+   *pstep  = step;
+
+   return count;
+}
+
+void * stbds_arrslicef(void *a, size_t elemsize, ptrdiff_t start, ptrdiff_t end, ptrdiff_t step, int mode)
+{
+   ptrdiff_t count;
+   void *b;
+   int extra = (elemsize==1 ? 1 : 0); // bytecount for trailing NUL if byte string
+   ptrdiff_t i;
+
+   count = stbds__compute_slice(stbds_arrlen(a), &start, &end, &step, mode);
 
    b = STBDS_REALLOC(NULL, NULL, sizeof(stbds_array_header) + elemsize * count + extra);
    b = (char *) b + sizeof(stbds_array_header);
@@ -1051,35 +1071,12 @@ void * stbds_arrinsertslicef(void *a, size_t elemsize, ptrdiff_t where, void *b,
 {
    int same_flag = (a == b);
    ptrdiff_t alen = stbds_arrlen(a);
-   ptrdiff_t blen = stbds_arrlen(b);
-   ptrdiff_t count = 0, absstep;
+   ptrdiff_t count = 0;
    int extra = (elemsize==1 ? 1 : 0); // bytecount for trailing NUL if byte string
    ptrdiff_t i;
+   ptrdiff_t slot;
 
-   if (start < 0)
-      start = blen + start;
-   if (end < 0)
-      end = blen + end;
-   if (step == 0)
-      step = 1;
-
-   if (step > 0) {
-      start = (start < 0 ? 0 : start > blen ? blen : start);
-      end   = (end   < 0 ? 0 : end   > blen ? blen : end  );
-      count = end - start;
-   } else {
-      start = (start < -1 ? -1 : start >= blen ? blen-1 : start);
-      end   = (end   < -1 ? -1 : end   >= blen ? blen-1 : end  );
-      count = start - end;
-   }
-   
-   absstep = (step < 0 ? -step : step);
-
-   if (absstep != 1 && count > 0)
-      count = (count-1) / absstep + 1;
-
-   if (count <= 0)
-      return a;
+   count = stbds__compute_slice(stbds_arrlen(b), &start, &end, &step, 0);
 
    a = stbds_arrgrowf(a, elemsize, count, 0);
    stbds_header(a)->length += count;
@@ -1093,17 +1090,17 @@ void * stbds_arrinsertslicef(void *a, size_t elemsize, ptrdiff_t where, void *b,
    if (where != alen)
       memmove((char*) a + (where+count)*elemsize, (char*) a + elemsize*where, elemsize*(alen - where) );
 
-   {
-      int slot = start;
-      for (i=0; i < count; ++i) {
-         int src_loc = slot;
+   slot = start;
+   for (i=0; i < count; ++i) {
+      ptrdiff_t src_loc = slot;
 
-         if (same_flag && src_loc >= where)
-            src_loc += count;
+      // handle the case where they're inserting a slice of a string into itself,
+      // in which case the characters of the slice may have been moved by the memmove above
+      if (same_flag && src_loc >= where)
+         src_loc += count;
 
-         memcpy((char*)a+elemsize*(where+i), (char*)b+elemsize*src_loc, elemsize);
-         slot += step;
-      }
+      memcpy((char*)a+elemsize*(where+i), (char*)b+elemsize*src_loc, elemsize);
+      slot += step;
    }
 
    return a;
@@ -1116,7 +1113,6 @@ void stbds_arrfreef(void *a)
 }
 
 #ifdef STB_SPRINTF_H_INCLUDE
-
 static char *stbds_arrvsprintf_callback(const char *buf, void *user, int len)
 {
    char **address = (char **) user;
@@ -2070,6 +2066,10 @@ void stbds_unit_tests(void)
   arrappendslice(a, b, 0,3,0); str_test(a, "bazbarfoo");
   arrinsertslice(a, 3, b,6,0,-1); str_test(a, "bazraboobarfoo");
   arrfree(a); arrfree(b);
+
+  a = arrstrcat(a, "01234567");
+  arrinsertslice(a,3, a,1,6,0); str_test(a, "0121234534567");
+  arrfree(a);
 
   intmap = hminit(intmap);
   i = 2;
