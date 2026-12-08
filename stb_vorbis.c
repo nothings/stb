@@ -695,6 +695,7 @@ typedef struct
    #endif
    uint32 *sorted_codewords;
    int    *sorted_values;
+   int    *sorted_values_decode; // =sorted_values if sorted_entries != 0, else points at sentinel list
    int     sorted_entries;
 } Codebook;
 
@@ -1814,7 +1815,7 @@ static int codebook_decode_scalar(vorb *f, Codebook *c)
 
 #define DECODE(var,f,c)                                       \
    DECODE_RAW(var,f,c)                                        \
-   if (c->sparse) var = c->sorted_values[var];
+   if (c->sparse) var = c->sorted_values_decode[var];
 
 #ifndef STB_VORBIS_DIVIDES_IN_CODEBOOK
   #define DECODE_VQ(var,f,c)   DECODE_RAW(var,f,c)
@@ -3938,7 +3939,11 @@ static int start_decoder(vorb *f)
          if (c->sorted_values == NULL) return error(f, VORBIS_outofmem);
          ++c->sorted_values;
          c->sorted_values[-1] = -1;
+         c->sorted_values_decode = c->sorted_values;
          compute_sorted_huffman(c, lengths, values);
+      } else {
+         static int sentinel_array[] = { -1 };
+         c->sorted_values_decode = sentinel_array + 1;
       }
 
       if (c->sparse) {
