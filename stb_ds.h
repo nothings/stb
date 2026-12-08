@@ -1,4 +1,4 @@
-/* stb_ds.h - v0.99pre - public domain data structures - Sean Barrett 2019
+/* stb_ds.h - v0.99pre2 - public domain data structures - Sean Barrett 2019
 
    This is a single-header-file library that provides easy-to-use
    dynamic arrays and hash tables for C (also works in C++).
@@ -153,6 +153,78 @@ DOCUMENTATION
         size_t arrcap(T* a);
           Returns the number of total elements the array can contain without
           needing to be reallocated.
+
+    C-string compatibility:
+      If sizeof(T) is 1, then a 0-byte will automatically be kept at the end
+      of the array, but not counted in arrlen().
+
+    Multi-array functions (actually macros):
+      arrslice
+      arrslicestep:
+      arrslicetoend:
+        T *arrslice(T *a, int i, int j);
+        T *arrslicestep(T *a, int i, int j, int k);
+        T *arrslicetoend(T *a, int i);
+          Returns a new dynamic array which is a slice (subsequence) of the array a
+          from i..j stepping by k. Uses python's slicing rules, where length of array is `len`:
+            if k is not provided or is 0, k = 1
+            if j is not provided, j = len
+            if i,j negative, they're measured from the end of the array
+            k is the step size between elements of a
+            final i,j are clamped to 0..len inclusive
+            if step is negative, i,j are clamped to -1..len-1
+            output elements are input elements i+n*k for n = 0..output_count exclusive
+          arrslicetoend() is equivalent to just passing arrlen(a) as j.
+
+      arrappendcount:
+        T *arrappendcount(T *a, T *b, int count)
+          Appends count elements of b to array. b can be an ordinary
+          C-style array. No range checking is performed.
+
+      arrappendarr:
+        T *arrappendarr(T *a, T *b)
+          Appends the elements of dynamic array b to array a, without changing b.
+
+      arrappendfree:
+        T *arrappendarrfree(T *a, T *b)
+          Identical to previous function, except the variable b is arrfree()ed and NULL'd.
+          The arguments to arrcatfree must be variables. Please note that it's not possible
+          to do something like arrcatfree(a, arrslice(b,3,5)), so use arrappendslice() instead.
+
+      arrcat:
+        T *arrcat(T *a, T *b)
+          An alias for arrappendarr()
+
+      arrstrcat:
+        char *arrstrcat(char *a, char *b)
+          Append a C-string `b` to dynamic array `a`.
+          Actually accepts arbitrary type T for `a`, but uselessly.
+
+      arrinsertcount:
+        T *arrinsertcount(T *a, int i, T *b, int count)
+          Inserts count elements of b to array a starting at index i.
+          b can be an ordinary C-style array. No range checking
+          is performed.
+
+      arrinsertarr:
+        T *arrinsertarr(T *a, int i, T *b)
+          Inserts the elements of dynamic array b to array a starting at index i, without changing b.
+
+      arrinsertfree:
+        T *arrinsertarr(T *a, int i, T *b)
+          Identical to previous function, except the variable b is arrfree()ed and NULL'd.
+          The arguments a,b must be variables. Please note that it's not possible to do
+          something like arrinsfree(a, 0, arrslice(b,3,5)), so use arrinsslice() instead.
+
+      arrappendslice:
+      arrinsertslice:
+        T *arrappendslice(T *a, T *b, int i, int j, int k);
+        T *arrinsertslice(T *a, int w, T *b, int i, int j, int k);
+          Append or insert a slice of b into a starting at position w. Append is equivalent
+          to insert with w=arrlen(a). The slice of b is computed following the rules
+          described in arrslice(). You can safely use macros to compute w,i,j,k.
+          Note that if k==1, arrinsertcount() does a similar thing more efficiently.
+
 
   Hash maps & String hash maps
 
@@ -452,11 +524,14 @@ CREDITS
 #define arrinscount stbds_arrinscount
 #define arrappendarr   stbds_arrappendarr
 #define arrappendcount stbds_arrappendcount
-#define arrappendfree stbds_arrappendfree
-#define arrinsfree    stbds_arrinsfree
-#define arrcat      stbds_arrcat
-#define arrstrcat   stbds_arrstrcat
-#define arrslice    stbds_arrslice
+#define arrappendfree  stbds_arrappendfree
+#define arrinsfree     stbds_arrinsfree
+#define arrcat         stbds_arrcat
+#define arrstrcat      stbds_arrstrcat
+#define arrslice       stbds_arrslice
+#define arrslicestep   stbds_arrslicestep
+#define arrappendslice stbds_arrappendslice
+#define arrinsertslice stbds_arrinsertslice
 
 #define hmput       stbds_hmput
 #define hmputs      stbds_hmputs
@@ -541,6 +616,8 @@ extern void stbds_unit_tests(void);
 //
 
 extern void * stbds_arrgrowf(void *a, size_t elemsize, size_t addlen, size_t min_cap);
+extern void * stbds_arrslicef(void *a, size_t elemsize, ptrdiff_t start, ptrdiff_t end, ptrdiff_t step);
+extern void * stbds_insertarrslicef(void *a, size_t elemsize, ptrdiff_t where, void *b, ptrdiff_t start, ptrdiff_t end, ptrdiff_t step);
 extern void   stbds_arrfreef(void *a);
 extern void   stbds_hmfree_func(void *p, size_t elemsize);
 extern void * stbds_hmget_key(void *a, size_t elemsize, const void *key, size_t keysize, int mode);
@@ -614,6 +691,10 @@ extern void * stbds_hminit_impl(void *a, size_t elemsize);
 #define stbds_arrstrcat(a,b)         stbds_arrappendcount((a),(b),strlen(b))
 #define stbds_arrappendfree(a,b)     (stbds_arrappendarr((a),(b)), stbds_arrfree(b))
 #define stbds_arrinsfree(a,i,b)      (stbds_arrinsarr((a),(i),(b)), stbds_arrfree(b))
+#define stbds_arrslice(a,x,y)        stbds_arrslicestep((a),(x),(y),1)
+#define stbds_arrslicestep(a,x,y,z)  stbds_arrslicef_wrapper((a),sizeof*(a),(x),(y),(z))
+#define stbds_arrappendslice(a,b,i,j,k)   ((a) = stbds_arrinsertslicef_wrapper((a),sizeof*(a),stbds_arrlen(a),(b),(i),(j),(k)))
+#define stbds_arrinsertslice(a,w,b,i,j,k) ((a) = stbds_arrinsertslicef_wrapper((a),sizeof*(a),(w),(b),(i),(j),(k)))
 
 #define stbds_arrmaybegrow(a,n)  ((!(a) || stbds_header(a)->length + (n) > stbds_header(a)->capacity) \
                                   ? (stbds_arrgrow(a,n,0),0) : 0)
@@ -769,6 +850,12 @@ enum
 template<class T> static T * stbds_arrgrowf_wrapper(T *a, size_t elemsize, size_t addlen, size_t min_cap) {
   return (T*)stbds_arrgrowf((void *)a, elemsize, addlen, min_cap);
 }
+template<class T> static T * stbds_arrslicef_wrapper(T *a, size_t elemsize, ptrdiff_t start, ptrdiff_t end, ptrdiff_t step) {
+  return (T*)stbds_arrslicef((void*)a, elemsize, start, end, step);
+}
+template<class T> static T * stbds_arrinsertslicef_wrapper(T *a, size_t elemsize, ptrdiff_t w, T *b, ptrdiff_t start, ptrdiff_t end, ptrdiff_t step) {
+  return (T*)stbds_insertarrslicef((void*)a, elemsize, w, b, start, end, step);
+}
 template<class T> static T * stbds_hmget_key_wrapper(T *a, size_t elemsize, const void *key, size_t keysize, int mode) {
   return (T*)stbds_hmget_key((void*)a, elemsize, key, keysize, mode);
 }
@@ -792,6 +879,8 @@ template<class T> static T * stbds_hminit_wrapper(T *a, size_t elemsize) {
 }
 #else
 #define stbds_arrgrowf_wrapper            stbds_arrgrowf
+#define stbds_arrslicef_wrapper           stbds_arrslicef
+#define stbds_arrinsertslicef_wrapper     stbds_arrinsertslicef
 #define stbds_hmget_key_wrapper           stbds_hmget_key
 #define stbds_hmget_key_ts_wrapper        stbds_hmget_key_ts
 #define stbds_hmput_default_wrapper       stbds_hmput_default
@@ -874,6 +963,124 @@ void *stbds_arrgrowf(void *a, size_t elemsize, size_t addlen, size_t min_cap)
   stbds_header(b)->capacity = min_cap;
 
   return b;
+}
+
+void * stbds_arrslicef(void *a, size_t elemsize, ptrdiff_t start, ptrdiff_t end, ptrdiff_t step)
+{
+   ptrdiff_t len = stbds_arrlen(a);
+   ptrdiff_t count = 0, absstep;
+   void *b;
+   int extra = (elemsize==1 ? 1 : 0); // bytecount for trailing NUL if byte string
+   ptrdiff_t i;
+
+   if (start < 0)
+      start = len + start;
+   if (end < 0)
+      end = len + end;
+   if (step == 0)
+      step = 1;
+
+   if (step > 0) {
+      start = (start < 0 ? 0 : start > len ? len : start);
+      end   = (end   < 0 ? 0 : end   > len ? len : end  );
+      count = end - start;
+   } else {
+      start = (start < -1 ? -1 : start >= len ? len-1 : start);
+      end   = (end   < -1 ? -1 : end   >= len ? len-1 : end  );
+      count = start - end;
+   }
+   
+   absstep = (step < 0 ? -step : step);
+
+   if (absstep != 1) {
+      count = (count + absstep-1) / absstep;
+      // e.g. [1,4,4] => (3+4-1)/4 => 6/4 = 1   ( 1,   )
+      //      [1,5,4] => (4+4-1)/4 => 7/4 = 1   ( 1,   )
+      //      [1,6,4] => (5+4-1)/4 => 8/4 = 2   ( 1,5, )
+   }
+
+   b = STBDS_REALLOC(NULL, NULL, sizeof(stbds_array_header) + elemsize * count + extra);
+   b = (char *) b + sizeof(stbds_array_header);
+   stbds_header(b)->length = count;
+   stbds_header(b)->hash_table = 0;
+   stbds_header(b)->temp = 0;
+   stbds_header(b)->capacity = count;
+   if (step == 1) {
+      memcpy(b, (char*)a + elemsize*start, elemsize*count);
+   } else {
+      int slot = start;
+      for (i=0; i < count; ++i) {
+         memcpy((char*)b+elemsize*i, (char*)a+elemsize*slot, elemsize);
+         slot += step;
+      }
+   }
+   if (extra)
+      ((char*)b)[count] = 0;
+
+   return b;
+}
+
+void * stbds_arrinsertslicef(void *a, size_t elemsize, ptrdiff_t where, void *b, ptrdiff_t start, ptrdiff_t end, ptrdiff_t step)
+{
+   int same_flag = (a == b);
+   ptrdiff_t alen = stbds_arrlen(a);
+   ptrdiff_t blen = stbds_arrlen(b);
+   ptrdiff_t count = 0, absstep;
+   int extra = (elemsize==1 ? 1 : 0); // bytecount for trailing NUL if byte string
+   ptrdiff_t i;
+
+   if (start < 0)
+      start = blen + start;
+   if (end < 0)
+      end = blen + end;
+   if (step == 0)
+      step = 1;
+
+   if (step > 0) {
+      start = (start < 0 ? 0 : start > blen ? blen : start);
+      end   = (end   < 0 ? 0 : end   > blen ? blen : end  );
+      count = end - start;
+   } else {
+      start = (start < -1 ? -1 : start >= blen ? blen-1 : start);
+      end   = (end   < -1 ? -1 : end   >= blen ? blen-1 : end  );
+      count = start - end;
+   }
+   
+   absstep = (step < 0 ? -step : step);
+
+   if (absstep != 1) {
+      count = (count + absstep-1) / absstep;
+   }
+
+   if (count <= 0)
+      return a;
+
+   a = stbds_arrgrowf(a, elemsize, count, 0);
+   stbds_header(a)->length += count;
+   if (extra)
+      ((char*)a)[stbds_header(a)->length] = 0;
+
+   if (same_flag)
+      b = a;
+
+   // move the existing elements down to make room if it's not an append
+   if (where != alen)
+      memmove((char*) a + (where+count)*elemsize, (char*) a + elemsize*where, elemsize*(alen - where) );
+
+   {
+      int slot = start;
+      for (i=0; i < count; ++i) {
+         int src_loc = slot;
+
+         if (same_flag && src_loc >= where)
+            src_loc += count;
+
+         memcpy((char*)a+elemsize*(where+i), (char*)b+elemsize*src_loc, elemsize);
+         slot += step;
+      }
+   }
+
+   return a;
 }
 
 void stbds_arrfreef(void *a)
@@ -1780,7 +1987,28 @@ void stbds_unit_tests(void)
   arrappendfree(a,b);  str_test(a, "foobarbar"); str_test(b,0);
   arrstrcat(b, "baz"); str_test(b, "baz");
   arrinsfree(a, 6, b); str_test(a, "foobarbazbar"); str_test(b,0);
+  arrstrcat(b,"foo"); arrfree(b);
+
+  b = arrslice(a, 3, 6);          str_test(b, "bar"); arrfree(b); 
+  b = arrslicestep(a, 3, 6, 2);   str_test(b, "br"); arrfree(b); 
+  b = arrslice(a, -5, -1);        str_test(b, "azba"); arrfree(b); 
+  b = arrslice(a, -5, arrlen(a)); str_test(b, "azbar"); arrfree(b);
+  b = arrslicestep(a, 6, 3, -1);  str_test(b, "bra"); arrfree(b);
+  b = arrslicestep(a, 8, 2, -2);  str_test(b, "zba"); arrfree(b);
+  b = arrslicestep(a, -1, 0, -1); str_test(b, "rabzabraboo"); arrfree(b); 
   arrfree(a);
+
+  arrstrcat(a, "foobar"); str_test(a, "foobar");
+  b = arrslicestep(a, 6, 0, -1); str_test(b, "raboo");
+  arrfree(a);
+  arrfree(b);
+
+  a = arrstrcat(a, "baz"); str_test(a, "baz");
+  b = arrstrcat(b, "foobar"); str_test(b, "foobar");
+  arrappendslice(a, b, 3,6,0); str_test(a, "bazbar");
+  arrappendslice(a, b, 0,3,0); str_test(a, "bazbarfoo");
+  arrinsertslice(a, 3, b,6,0,-1); str_test(a, "bazraboobarfoo");
+  arrfree(a); arrfree(b);
 
   intmap = hminit(intmap);
   i = 2;
