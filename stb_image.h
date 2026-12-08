@@ -2121,12 +2121,13 @@ static int stbi__build_huffman(stbi__huffman *h, int *count)
       }
    }
 
-   // by default, table entry 255 means "not accelerated" and we assume the code length
-   // for the fast path must be >FAST_BITS
+   // by default, table entry 255 means "not accelerated" and the slow path assumes
+   // that all codes it ever handles are >FAST_BITS long
    h->first_slow = FAST_BITS + 1;
 
    // but if our table has all 256 entries occupied, we need to make sure that our slow
-   // path checks the code length for the real 255 so we decode it correctly when it occurs.
+   // path checks the code length for the real 255th symbol so we decode it correctly when
+   // it occurs.
    if (k == 256 && h->size[255] < h->first_slow)
        h->first_slow = h->size[255];
 
