@@ -1,4 +1,4 @@
-/* stb_ds.h - v0.99pre2 - public domain data structures - Sean Barrett 2019
+/* stb_ds.h - v0.99pre3 - public domain data structures - Sean Barrett 2019
 
    This is a single-header-file library that provides easy-to-use
    dynamic arrays and hash tables for C (also works in C++).
@@ -164,15 +164,16 @@ DOCUMENTATION
         T *arrslice(T *a, int i, int j);
         T *arrslicestep(T *a, int i, int j, int k);
         T *arrslicetoend(T *a, int i, int k);
-          Returns a new dynamic array which is a slice (subsequence) of the array a
+          Returns a new dynamic array which is a slice (subsequence) of the array a.
+          All ranges are inclusive exclusive, [i,j).
           from i..j stepping by k. Uses python's slicing rules, where length of array is `len`:
             if k is not provided or is 0, k = 1
-            if j is not provided, j = len
             if i,j negative, they're measured from the end of the array
+            if j is not provided, j = len or -1 depending on sign of k (equivalent to passing len or -len-1)
             k is the step size between elements of a
-            final i,j are clamped to 0..len inclusive
-            if step is negative, i,j are clamped to -1..len-1
-            output elements are input elements i+n*k for n = 0..output_count exclusive
+            if step is positive, final i,j are clamped to 0..len (inclusive)
+            if step is negative, final i,j are clamped to -1..len-1
+            output sequence is input elements i+n*k for n = 0..(output_count-1)
           arrslicetoend() is equivalent to just passing j=arrlen(a) when k >= 0, and does obvious thing if k < 0
 
       arrappendcount:
@@ -183,12 +184,6 @@ DOCUMENTATION
       arrappendarr:
         T *arrappendarr(T *a, T *b)
           Appends the elements of dynamic array b to array a, without changing b.
-
-      arrappendfree:
-        T *arrappendarrfree(T *a, T *b)
-          Identical to previous function, except the variable b is arrfree()ed and NULL'd.
-          The arguments to arrcatfree must be variables. Please note that it's not possible
-          to do something like arrcatfree(a, arrslice(b,3,5)), so use arrappendslice() instead.
 
       arrcat:
         T *arrcat(T *a, T *b)
@@ -209,11 +204,20 @@ DOCUMENTATION
         T *arrinsertarr(T *a, int i, T *b)
           Inserts the elements of dynamic array b to array a starting at index i, without changing b.
 
+      arrappendfree:
       arrinsertfree:
-        T *arrinsertarr(T *a, int i, T *b)
-          Identical to previous function, except the variable b is arrfree()ed and NULL'd.
-          The arguments a,b must be variables. Please note that it's not possible to do
-          something like arrinsfree(a, 0, arrslice(b,3,5)), so use arrinsslice() instead.
+        T *arrappendfree(T *a, T *b)
+        T *arrinsertfree(T *a, int i, T *b)
+          Identical to functions arrinsertarr() and arrappendarr(), except the
+          variable b is arrfree()ed and NULL'd. The arguments a,b must be variables.
+          These experimental functions exist to give something resembling the effect
+          of transferring the "ownership" of the data that used to be in b into the
+          array a in the hopes that this makes it easier to manage memory.
+
+          Please note that it's not possible to do something like
+              arrinsfree(a, 0, arrslice(b,3,5))
+          so use arrappendslice() and arrinsslice() instead.
+
 
       arrappendslice:
       arrinsertslice:
