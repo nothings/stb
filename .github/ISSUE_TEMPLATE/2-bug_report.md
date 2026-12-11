@@ -10,6 +10,8 @@ assignees: ''
 **DO NOT USE AI TO WRITE THE BUG REPORT FOR YOU**  
 Such issues will be closed. See bottom for explanation.
 
+**Security issues with stb_truetype.h will be closed without comment.**
+
 **Describe the bug**  
 A clear and concise description of what the bug is.
 
