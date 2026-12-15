@@ -1375,6 +1375,26 @@ static uint32 get32(vorb *f)
    return x;
 }
 
+static int bytes_available(vorb *f)
+{
+   if (USE_MEMORY(f)) {
+      return (f->stream_end - f->stream > INT_MAX) ? INT_MAX : (int) (f->stream_end - f->stream);
+   }
+   #ifndef STB_VORBIS_NO_STDIO
+   {
+      long pos = ftell(f->f);
+      long end;
+      if (pos < 0) return INT_MAX;
+      if (fseek(f->f, 0, SEEK_END) != 0) return INT_MAX;
+      end = ftell(f->f);
+      fseek(f->f, pos, SEEK_SET);
+      if (end < pos) return 0;
+      return (end - pos > INT_MAX) ? INT_MAX : (int) (end - pos);
+   }
+   #endif
+}
+
+
 static uint64 get64(vorb *f)
 {
    int sh;
@@ -3716,11 +3736,14 @@ static int start_decoder(vorb *f)
    if (!vorbis_validate(header))                    return error(f, VORBIS_invalid_setup);
    //file vendor
    len = get32_packet(f);
-   if (len < 0 || len == INT_MAX)                   return error(f, VORBIS_invalid_setup);
+   if (len < 0 || len == INT_MAX || len > bytes_available(f))
+                                                    return error(f, VORBIS_invalid_setup);
    f->vendor = (char*)setup_malloc(f, sizeof(char) * (len+1));
    if (f->vendor == NULL)                           return error(f, VORBIS_outofmem);
    for(i=0; i < len; ++i) {
-      f->vendor[i] = (char) get8_packet(f);
+      int c = get8_packet(f);
+      if (c == EOP)                                 return error(f, VORBIS_invalid_setup);
+      f->vendor[i] = (char) c;
    }
    f->vendor[len] = (char)'\0';
    //user comments
@@ -3729,6 +3752,7 @@ static int start_decoder(vorb *f)
    if (f->comment_list_length > 0)
    {
       if (f->comment_list_length > INT_MAX / (int)sizeof(char*)) return error(f, VORBIS_invalid_setup);
+      if (f->comment_list_length > bytes_available(f) / 4)      return error(f, VORBIS_invalid_setup);
       f->comment_list = (char**) setup_malloc(f, sizeof(char*) * (f->comment_list_length));
       if (f->comment_list == NULL)                  return error(f, VORBIS_outofmem);
       memset(f->comment_list, 0, sizeof(char*) * f->comment_list_length);
@@ -3736,12 +3760,15 @@ static int start_decoder(vorb *f)
 
    for(i=0; i < f->comment_list_length; ++i) {
       len = get32_packet(f);
-      if (len < 0 || len == INT_MAX)                return error(f, VORBIS_invalid_setup);
+      if (len < 0 || len == INT_MAX || len > bytes_available(f))
+                                                    return error(f, VORBIS_invalid_setup);
       f->comment_list[i] = (char*)setup_malloc(f, sizeof(char) * (len+1));
       if (f->comment_list[i] == NULL)               return error(f, VORBIS_outofmem);
 
       for(j=0; j < len; ++j) {
-         f->comment_list[i][j] = (char) get8_packet(f);
+         int c = get8_packet(f);
+         if (c == EOP)                              return error(f, VORBIS_invalid_setup);
+         f->comment_list[i][j] = (char) c;
       }
       f->comment_list[i][len] = (char)'\0';
    }
