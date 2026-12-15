@@ -65,9 +65,11 @@ void churn(int a, int b, int count)
 int main(int argc, char **argv)
 {
   char *temp=NULL;
+  ptrdiff_t n;
   stbds_unit_tests();
   arrins(temp, 0, 'a');
-  arrins(temp, arrlen(temp), 'b');
+  n = arrlen(temp); // arrins evaluates the index after growing the array, so arrlen() must be read first
+  arrins(temp, n, 'b');
   churn(0,100,1);
   churn(3,7,50000);
   churn(3,15,50000);
