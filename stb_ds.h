@@ -548,6 +548,11 @@ extern void * stbds_hminit_impl(void *a, size_t elemsize);
 
 #if defined(__GNUC__) || defined(__clang__)
 #define STBDS_HAS_TYPEOF
+#if defined __has_builtin
+#if __has_builtin(__builtin_choose_expr) && __has_builtin(__builtin_types_compatible_p)
+#define TYPEOF_DECAY
+#endif
+#endif
 #endif
 
 #if !defined(__cplusplus)
@@ -558,7 +563,15 @@ extern void * stbds_hminit_impl(void *a, size_t elemsize);
 
 // this macro takes the address of the argument, but on gcc/clang can accept rvalues
 #if defined(STBDS_HAS_LITERAL_ARRAY) && defined(STBDS_HAS_TYPEOF)
+#if defined(TYPEOF_DECAY)
+#define DECAY_T(T) __typeof__(((void)0, *(__typeof__(T) *)0))
+#define STBDS_ADDRESSOF(typevar, value) __builtin_choose_expr(                       \
+    __builtin_types_compatible_p(__typeof__(typevar), DECAY_T(__typeof__(typevar))), \
+    (DECAY_T(__typeof__(typevar))[1]){ (value) },                                    \
+    (value))
+#else
   #define STBDS_ADDRESSOF(typevar, value)     ((__typeof__(typevar)[1]){value}) // literal array decays to pointer to value
+#endif
 #elif defined(_MSC_VER) && _MSC_VER >= 1939
   #define STBDS_ADDRESSOF(typevar, value)     ((__typeof__(typevar)[1]){value}) // literal array decays to pointer to value
 #else
