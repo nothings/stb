@@ -106,7 +106,7 @@ int stb_div_trunc(int v1, int v2)
 int stb_div_floor(int v1, int v2)
 {
    div_t dt = div(v1,v2);
-   if (dt.rem != 0 && (v1 > 0 != v2 > 0))
+   if (dt.rem != 0 && ((v1 > 0) != (v2 > 0)))
       return dt.quot-1;
    else
       return dt.quot;
@@ -129,7 +129,7 @@ int stb_mod_trunc(int v1, int v2)
 int stb_mod_floor(int v1, int v2)
 {
    div_t dt = div(v1,v2);
-   if (dt.rem != 0 && (v1 > 0 != v2 > 0))
+   if (dt.rem != 0 && ((v1 > 0) != (v2 > 0)))
       return dt.rem + v2;
    else
       return dt.rem;
