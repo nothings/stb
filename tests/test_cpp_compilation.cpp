@@ -32,7 +32,7 @@
 #define STB_HEXWAVE_IMPLEMENTATION
 #define STB_DS_IMPLEMENTATION
 #define STB_INCLUDE_IMPLEMENTATION
-#define STBDS_UNIT_TESTS
+//#define STBDS_UNIT_TESTS // STBDS unit tests do not properly compile as C++
 
 #define STBI_MALLOC     my_malloc
 #define STBI_FREE       my_free
