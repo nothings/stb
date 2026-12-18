@@ -41,7 +41,6 @@ int main()
       fprintf(stderr, "pngsuite files not found!\n");
       return 1;
    }
-
    // sort files by name
    qsort(files, stb_arr_len(files), sizeof(char*), stb_qsort_strcmp(0));
 
@@ -72,4 +71,7 @@ int main()
 
    fclose(csv_file);
    stb_readdir_free(files);
+
+   printf("all done!\n");
+   return 0;
 }
