@@ -8,7 +8,8 @@ C_TARGETS :=
 TARGETS := bin/test_c_compilation bin/test_cpp_compilation \
 	bin/test_one_image bin/test_one_image16 bin/test_one_imagef \
 	bin/test_vorbis \
-	bin/test_png_regress bin/test_png_paeth
+	bin/test_png_regress bin/test_png_paeth \
+	bin/test_simple_image_write
 	
 DEPS := $(addsuffix .d,$(TARGETS))
 
@@ -59,6 +60,9 @@ bin/test_vorbis: test_vorbis.c ../stb_vorbis.c
 	$(COMPILE_TEST)
 
 bin/test_png_paeth: test_png_paeth.c
+	$(COMPILE_TEST)
+
+bin/test_simple_image_write: test_simple_image_write.c
 	$(COMPILE_TEST)
 
 # another stb.h user
