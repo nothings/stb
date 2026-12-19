@@ -11,8 +11,11 @@
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
 
+#define STB_DS_IMPLEMENTATION
+#include "stb_ds.h"
+
 #define STB_DEFINE
-#include "deprecated/stb.h"
+#include "mini_stb.h"
 
 static unsigned int fnv1a_hash32(const stbi_uc *bytes, size_t len)
 {
@@ -34,7 +37,7 @@ int main()
 {
    char **files;
    FILE *csv_file;
-   int i;
+   ptrdiff_t i;
 
    files = stb_readdir_recursive("pngsuite", "*.png");
    if (!files) {
@@ -42,7 +45,7 @@ int main()
       return 1;
    }
    // sort files by name
-   qsort(files, stb_arr_len(files), sizeof(char*), stb_qsort_strcmp(0));
+   qsort(files, stbds_arrlen(files), sizeof(char*), stb_qsort_strcmp(0));
 
    csv_file = fopen("pngsuite/ref_results.csv", "w");
    if (!csv_file) {
@@ -52,7 +55,7 @@ int main()
    }
 
    fprintf(csv_file, "filename,width,height,ncomp,error,hash\n");
-   for (i = 0; i < stb_arr_len(files); ++i) {
+   for (i = 0; i < stbds_arrlen(files); ++i) {
       char *filename = files[i];
       int width, height, ncomp;
       stbi_uc *pixels = stbi_load(filename, &width, &height, &ncomp, 0);

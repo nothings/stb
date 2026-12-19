@@ -1,4 +1,5 @@
-COMMONFLAGS = -O -g -I.. -Wall -Werror -Wno-comment
+DEPFLAGS=-MMD -MP
+COMMONFLAGS = -O -g -I.. -Wall -Werror -Wno-comment $(DEPFLAGS)
 CFLAGS = $(COMMONFLAGS)
 CXXFLAGS = $(COMMONFLAGS)
 LDLIBS = -lm
@@ -53,19 +54,17 @@ bin/test_one_image16: test_one_image16.c
 bin/test_one_imagef: test_one_imagef.c
 	$(COMPILE_TEST)
 
-# test_vorbis uses stb.h which doesn't work with -Wall at all
-# -Wno-format-overflow is stb.h too
-bin/test_vorbis: CFLAGS=-O -g -DTEST_VORBIS -DSTB_DEFINE -I.. -I../deprecated -Wno-format-overflow -Wno-unused-result
+bin/test_vorbis: CFLAGS += -DTEST_VORBIS
 bin/test_vorbis: test_vorbis.c ../stb_vorbis.c
 	$(COMPILE_TEST)
 
 bin/test_png_paeth: test_png_paeth.c
 	$(COMPILE_TEST)
 
+bin/test_png_regress: test_png_regress.c
+	$(COMPILE_TEST)
+	
 bin/test_simple_image_write: test_simple_image_write.c
 	$(COMPILE_TEST)
 
-# another stb.h user
-bin/test_png_regress: CFLAGS=-O -g -I.. -Wno-format-overflow -Wno-unused-result
-bin/test_png_regress: test_png_regress.c
-	$(COMPILE_TEST)
+-include $(DEPS)

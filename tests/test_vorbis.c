@@ -3,30 +3,39 @@
 #define STB_VORBIS_HEADER_ONLY
 #include "stb_vorbis.c"
 #include <stdlib.h>
-#include "stb.h"
+#include <sys/stat.h>
+#define STB_DS_IMPLEMENTATION
+#include "stb_ds.h"
+#define STB_DEFINE
+#include "mini_stb.h"
+
+#if defined(_MSC_VER) && _MSC_VER >= 1300
+#define stat(path, statbuf) _stat(path, statbuf)
+#endif
 
 int main(int argc, char **argv)
 {
    char **filenames = NULL;
    int chan, samplerate;
    short *output;
-   int samples, i;
+   int samples;
+   ptrdiff_t i;
+   struct stat sb;
    FILE *f;
 
    if (argc < 2)
        return 1;
 
-   f = fopen(argv[1], "rb");
-   if (f) {
-      fclose(f);
-      stb_arr_push(filenames, argv[1]);
-   } else {
+   if (stat(argv[1], &sb) == 0 && (sb.st_mode & S_IFMT) == S_IFDIR) {
       filenames = stb_readdir_recursive(argv[1], "*.ogg");
+   } else {
+      stbds_arrpush(filenames, argv[1]);
    }
-   if (stb_arr_len(filenames) == 0)
+
+   if (stbds_arrlen(filenames) == 0)
       printf("No files.\n");
    else
-      for (i=0; i < stb_arr_len(filenames); ++i) {
+      for (i=0; i < stbds_arrlen(filenames); ++i) {
          output = NULL;
          printf("%s: ", filenames[i]);
          samples = stb_vorbis_decode_filename(filenames[i], &chan, &samplerate, &output);
@@ -34,7 +43,7 @@ int main(int argc, char **argv)
             printf("=== ERROR ===: %d\n", -samples);
          if (output) {
             printf("chan=%d samplerate=%d\n", chan, samplerate);
-            if (stb_arr_len(filenames) == 1) {
+            if (stbds_arrlen(filenames) == 1) {
                f = fopen("decoded.raw", "wb");
                if (f) {
                   fwrite(output, chan * sizeof(short), samples, f);
