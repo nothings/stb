@@ -1055,7 +1055,7 @@ void * stbds_arrslicef(void *a, size_t elemsize, ptrdiff_t start, ptrdiff_t end,
    if (step == 1) {
       memcpy(b, (char*)a + elemsize*start, elemsize*count);
    } else {
-      int slot = start;
+      ptrdiff_t slot = start;
       for (i=0; i < count; ++i) {
          memcpy((char*)b+elemsize*i, (char*)a+elemsize*slot, elemsize);
          slot += step;
