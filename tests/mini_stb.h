@@ -348,7 +348,7 @@ stb__wchar * stb_from_utf8(stb__wchar *buffer, const char *ostr, int n)
          if (*str < 0xc2) return NULL;
          c = (*str++ & 0x1f) << 6;
          if ((*str & 0xc0) != 0x80) return NULL;
-         buffer[i++] = c + (*str++ & 0x3f);
+         buffer[i++] = (stb__wchar) (c + (*str++ & 0x3f));
       } else if ((*str & 0xf0) == 0xe0) {
          if (*str == 0xe0 && (str[1] < 0xa0 || str[1] > 0xbf)) return NULL;
          if (*str == 0xed && str[1] > 0x9f) return NULL; // str[1] < 0x80 is checked below
@@ -356,7 +356,7 @@ stb__wchar * stb_from_utf8(stb__wchar *buffer, const char *ostr, int n)
          if ((*str & 0xc0) != 0x80) return NULL;
          c += (*str++ & 0x3f) << 6;
          if ((*str & 0xc0) != 0x80) return NULL;
-         buffer[i++] = c + (*str++ & 0x3f);
+         buffer[i++] = (stb__wchar) (c + (*str++ & 0x3f));
       } else if ((*str & 0xf8) == 0xf0) {
          if (*str > 0xf4) return NULL;
          if (*str == 0xf0 && (str[1] < 0x90 || str[1] > 0xbf)) return NULL;
@@ -373,8 +373,8 @@ stb__wchar * stb_from_utf8(stb__wchar *buffer, const char *ostr, int n)
          if (c >= 0x10000) {
             c -= 0x10000;
             if (i + 2 > n) return NULL;
-            buffer[i++] = 0xD800 | (0x3ff & (c >> 10));
-            buffer[i++] = 0xDC00 | (0x3ff & (c      ));
+            buffer[i++] = (stb__wchar) (0xD800 | (0x3ff & (c >> 10)));
+            buffer[i++] = (stb__wchar) (0xDC00 | (0x3ff & (c      )));
          }
       } else
          return NULL;
@@ -393,25 +393,25 @@ char * stb_to_utf8(char *buffer, const stb__wchar *str, int n)
          buffer[i++] = (char) *str++;
       } else if (*str < 0x800) {
          if (i+2 > n) return NULL;
-         buffer[i++] = 0xc0 + (*str >> 6);
-         buffer[i++] = 0x80 + (*str & 0x3f);
+         buffer[i++] = (char) (0xc0 + (*str >> 6));
+         buffer[i++] = (char) (0x80 + (*str & 0x3f));
          str += 1;
       } else if (*str >= 0xd800 && *str < 0xdc00) {
          stb_uint32 c;
          if (i+4 > n) return NULL;
          c = ((str[0] - 0xd800) << 10) + ((str[1]) - 0xdc00) + 0x10000;
-         buffer[i++] = 0xf0 + (c >> 18);
-         buffer[i++] = 0x80 + ((c >> 12) & 0x3f);
-         buffer[i++] = 0x80 + ((c >>  6) & 0x3f);
-         buffer[i++] = 0x80 + ((c      ) & 0x3f);
+         buffer[i++] = (char) (0xf0 + (c >> 18));
+         buffer[i++] = (char) (0x80 + ((c >> 12) & 0x3f));
+         buffer[i++] = (char) (0x80 + ((c >>  6) & 0x3f));
+         buffer[i++] = (char) (0x80 + ((c      ) & 0x3f));
          str += 2;
       } else if (*str >= 0xdc00 && *str < 0xe000) {
          return NULL;
       } else {
          if (i+3 > n) return NULL;
-         buffer[i++] = 0xe0 + (*str >> 12);
-         buffer[i++] = 0x80 + ((*str >> 6) & 0x3f);
-         buffer[i++] = 0x80 + ((*str     ) & 0x3f);
+         buffer[i++] = (char) (0xe0 + (*str >> 12));
+         buffer[i++] = (char) (0x80 + ((*str >> 6) & 0x3f));
+         buffer[i++] = (char) (0x80 + ((*str     ) & 0x3f));
          str += 1;
       }
    }
@@ -773,8 +773,8 @@ static char **readdir_raw(char *dir, int return_subdirs, char *mask)
             if (is_subdir == return_subdirs) {
                if (!is_subdir || !isdotdirname(name)) {
                   if (!mask || stb_wildmatchi(mask, name)) {
-                     char buffer[4096],*p=buffer;
-                     if (stb_snprintf(buffer, sizeof(buffer), "%s%s", with_slash, name) < 0)
+                     char buffer2[4096],*p=buffer2;
+                     if (stb_snprintf(buffer2, sizeof(buffer2), "%s%s", with_slash, name) < 0)
                         break;
                      if (buffer[0] == '.' && buffer[1] == '/')
                         p = buffer+2;
