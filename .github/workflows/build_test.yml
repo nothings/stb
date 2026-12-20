@@ -1,8 +1,8 @@
 name: Build and test
-run-name: Build and test PR${{github.event.number}}
+run-name: Build and test PR${{ github.event.number }}
 
 on:
-  workflow-dispatch:
+  workflow_dispatch:
   pull_request:
     branches: [main, dev]
     paths-ignore: ['**/*.md', 'docs/**']

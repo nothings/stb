@@ -1,6 +1,6 @@
 name: Build and run release tests
-run-name: Build release ${{github.event.number}}
-on: workflow-dispatch
+run-name: Build release ${{ github.event.number }}
+on: workflow_dispatch
 
 permissions:
   contents: read
