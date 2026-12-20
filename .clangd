@@ -1,0 +1,101 @@
+If:
+  PathMatch: stb_image.h
+
+CompileFlags:
+  Add: [-DSTB_IMAGE_IMPLEMENTATION]
+
+---
+
+If:
+  PathMatch: stb_image_write.h
+
+CompileFlags:
+  Add: [-DSTB_IMAGE_WRITE_IMPLEMENTATION]
+
+---
+
+If:
+  PathMatch: stb_truetype.h
+
+CompileFlags:
+  Add: [-DSTB_TRUETYPE_IMPLEMENTATION]
+
+---
+
+If:
+  PathMatch: stb_dxt.h
+
+CompileFlags:
+  Add: [-DSTB_DXT_IMPLEMENTATION]
+
+---
+
+If:
+  PathMatch: stb_ds.h
+
+CompileFlags:
+  Add: [-DSTB_DS_IMPLEMENTATION]
+
+---
+
+If:
+  PathMatch: stb_c_lexer.h
+
+CompileFlags:
+  Add: [-DSTB_C_LEXER_IMPLEMENTATION]
+
+---
+
+If:
+  PathMatch: stb_include.h
+
+CompileFlags:
+  Add: [-DSTB_INCLUDE_IMPLEMENTATION]
+
+---
+
+If:
+  PathMatch: stb_textedit.h
+
+CompileFlags:
+  Add: [-DSTB_TEXTEDIT_IMPLEMENTATION]
+
+---
+
+If:
+  PathMatch: stb_hexwave.h
+
+CompileFlags:
+  Add: [-DSTB_HEXWAVE_IMPLEMENTATION]
+
+---
+
+If:
+  PathMatch: stb_perlin.h
+
+CompileFlags:
+  Add: [-DSTB_PERLIN_IMPLEMENTATION]
+
+---
+
+If:
+  PathMatch: stb_connected_components.h
+
+CompileFlags:
+  Add: [-DSTB_CONNECTED_COMPONENTS_IMPLEMENTATION]
+
+---
+
+If:
+  PathMatch: stb_divide.h
+
+CompileFlags:
+  Add: [-DSTB_DIVIDE_IMPLEMENTATION,-DSTB_DIVIDE_TEST]
+
+---
+
+If:
+  PathMatch: stb_rect_pack.h
+
+CompileFlags:
+  Add: [-DSTB_RECT_PACK_IMPLEMENTATION]
