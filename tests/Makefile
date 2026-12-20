@@ -9,16 +9,18 @@ C_TARGETS :=
 TARGETS := bin/test_c_compilation bin/test_cpp_compilation \
 	bin/test_one_image bin/test_one_image16 bin/test_one_imagef \
 	bin/test_vorbis \
-	bin/test_png_regress bin/test_png_paeth \
+	bin/test_image_regress bin/test_png_paeth \
 	bin/test_simple_image_write
 	
 DEPS := $(addsuffix .d,$(TARGETS))
 
-.PHONY: all test_image_compile_flags test_vorbis_compile_flags
+.PHONY: all \
+	test_image_compile_flags test_image_regress_pngsuite \
+	test_vorbis_compile_flags
 
 all: $(TARGETS) | bin
 
-release_tests: all test_image_compile_flags test_vorbis_compile_flags
+release_tests: all test_image_compile_flags test_vorbis_compile_flags test_image_regress_pngsuite
 
 bin:
 	mkdir -p $@
@@ -31,6 +33,9 @@ test_image_compile_flags:
 
 test_vorbis_compile_flags:
 	/usr/bin/python3 test_vorbis_compile_flags.py
+
+test_image_regress_pngsuite: bin/test_image_regress
+	bin/test_image_regress pngsuite
 
 # Regular programs
 define COMPILE_TEST
@@ -61,7 +66,7 @@ bin/test_vorbis: test_vorbis.c ../stb_vorbis.c
 bin/test_png_paeth: test_png_paeth.c
 	$(COMPILE_TEST)
 
-bin/test_png_regress: test_png_regress.c
+bin/test_image_regress: test_image_regress.c
 	$(COMPILE_TEST)
 	
 bin/test_simple_image_write: test_simple_image_write.c

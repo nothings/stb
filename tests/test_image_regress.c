@@ -4,9 +4,9 @@
 
 #define STBI_WINDOWS_UTF8
 
-#ifdef _WIN32
-#define WIN32 // what stb.h checks
-#pragma comment(lib, "advapi32.lib")
+#ifndef _WIN32
+#include <strings.h> // POSIX name
+#define stricmp(a, b) strcasecmp(a, b)
 #endif
 
 #define STB_IMAGE_IMPLEMENTATION
@@ -30,25 +30,55 @@ static unsigned int fnv1a_hash32(const stbi_uc *bytes, size_t len)
    return hash;
 }
 
-// The idea for this test is to leave pngsuite/ref_results.csv checked in,
-// and then you can run this test after making PNG loader changes. If the
+static int is_image_ext(const char *ext)
+{
+   if (!ext) return 0;
+   return !stricmp(ext, ".jpg") || !stricmp(ext, ".jpeg") || !stricmp(ext, ".png") ||
+      !stricmp(ext, ".bmp") || !stricmp(ext, ".tga") || !stricmp(ext, ".gif") ||
+      !stricmp(ext, ".psd") || !stricmp(ext, ".hdr") ||
+      !stricmp(ext, ".ppm") || !stricmp(ext, ".pgm");
+}
+
+// The idea for this test is to leave <test suite>/ref_results.csv checked in,
+// and then you can run this test after making image loader changes. If the
 // ref results change (as per git diff), confirm that the change was
 // intentional. If so, commit them as well; if not, undo.
-int main()
+int main(int argc, char **argv)
 {
+   char buffer[256];
+   char *suite;
    char **files;
    FILE *csv_file;
    ptrdiff_t i;
 
-   files = stb_readdir_recursive("pngsuite", "*.png");
-   if (!files) {
-      fprintf(stderr, "pngsuite files not found!\n");
+   if (argc < 2) {
+      fprintf(stderr, "usage: %s <test suite dir>\n", argv[0]);
       return 1;
    }
-   // sort files by name
+
+   suite = argv[1];
+
+   files = stb_readdir_recursive(suite, NULL);
+   if (!files) {
+      fprintf(stderr, "%s files not found!\n", suite);
+      return 1;
+   }
+
+   // remove csv files from list
+   for (i = 0; i < stbds_arrlen(files); ) {
+      const char *ext = strrchr(files[i], '.');
+      if (!is_image_ext(ext)) {
+         stbds_arrdelswap(files, i);
+      } else {
+         ++i;
+      }
+   }
+   
+   // sort remaining files by name
    qsort(files, stbds_arrlen(files), sizeof(char*), stb_qsort_strcmp(0));
 
-   csv_file = fopen("pngsuite/ref_results.csv", "w");
+   stb_snprintf(buffer, sizeof(buffer), "%s/ref_results.csv", suite);
+   csv_file = fopen(buffer, "w");
    if (!csv_file) {
       fprintf(stderr, "error opening ref results for writing!\n");
       stb_readdir_free(files);
@@ -76,6 +106,6 @@ int main()
    fclose(csv_file);
    stb_readdir_free(files);
 
-   printf("all done!\n");
+   printf("%s: all done!\n", suite);
    return 0;
 }
