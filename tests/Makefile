@@ -18,7 +18,9 @@ DEPS := $(addsuffix .d,$(TARGETS))
 
 all: $(TARGETS) | bin
 
-release_tests: all test_image_compile_flags test_vorbis_compile_flags test_image_regress_pngsuite
+tests: all test_image_regress_pngsuite
+
+release_tests: tests test_image_compile_flags test_vorbis_compile_flags
 
 bin:
 	mkdir -p $@

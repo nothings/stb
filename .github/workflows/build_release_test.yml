@@ -1,0 +1,26 @@
+name: Build and run release tests
+run-name: Build release ${{github.event.number}}
+on: workflow-dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  build-ubuntu-x64-clang:
+    name: Ubuntu x64 Clang
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Git checkout
+        uses: actions/checkout@v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Build tests
+        working-directory: tests
+        run: |
+          make CC=clang CXX=clang++ -j4 -O
+
+      - name: Run release tests
+        working-directory: tests
+        run: |
+          make release_tests
