@@ -8,7 +8,7 @@ permissions:
 jobs:
   build-ubuntu-x64-clang:
     name: Ubuntu x64 Clang
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     steps:
       - name: Git checkout
         uses: actions/checkout@v6.1.0
@@ -17,10 +17,8 @@ jobs:
 
       - name: Build tests
         working-directory: tests
-        run: |
-          make CC=clang CXX=clang++ -j4 -O
+        run: make CC=clang CXX=clang++ -j4 -O
 
       - name: Run release tests
         working-directory: tests
-        run: |
-          make release_tests
+        run: make release_tests
