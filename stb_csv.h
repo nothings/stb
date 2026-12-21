@@ -17,24 +17,24 @@
 #define STB_CSV_MAX_FIELD_SIZE 256
 #endif // STB_CSV_MAX_FIELD_SIZE
 
-typedef struct csv_row_t {
+typedef struct stb_csv_row_t {
     unsigned int field_count;
     char fields[STB_CSV_MAX_FIELDS][STB_CSV_MAX_FIELD_SIZE];
-} csv_row_t;
+} stb_csv_row_t;
 
-typedef struct csv_t {
+typedef struct stb_csv_t {
     unsigned int row_count;
-    csv_row_t rows[STB_CSV_MAX_ROWS];
-} csv_t;
+    stb_csv_row_t rows[STB_CSV_MAX_ROWS];
+} stb_csv_t;
 
-int stb_csv_parse(const char *raw, csv_t *csv);
+int stb_csv_parse(const char *raw, stb_csv_t *csv);
 
 #ifdef STB_CSV_IMPLEMENTATION
 
-int stb_csv_parse(const char *raw, csv_t *csv) {
-    *csv = (csv_t) {0};
+int stb_csv_parse(const char *raw, stb_csv_t *csv) {
+    *csv = (stb_csv_t) {0};
 
-    csv_row_t *row = &csv->rows[csv->row_count];
+    stb_csv_row_t *row = &csv->rows[csv->row_count];
     char *field = row->fields[row->field_count];
 
     STB_CSV_SIZE_T field_len = 0;
