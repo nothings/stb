@@ -456,8 +456,11 @@ static double stb__clex_parse_float(stb_lexer *lexer, char *p, char **q)
       ++p;
       if (p != eof && (*p == '-' || *p == '+'))
          ++p;
-      while (p != eof && *p >= '0' && *p <= '9')
-         exponent = exponent*10 + (*p++ - '0');
+      while (p != eof && *p >= '0' && *p <= '9') {
+         if (exponent < 10000)
+            exponent = exponent*10 + (unsigned int)(*p - '0');
+         ++p;
+      }
 
 #ifdef STB__clex_hex_floats
       if (base == 16)
@@ -465,10 +468,12 @@ static double stb__clex_parse_float(stb_lexer *lexer, char *p, char **q)
       else
 #endif
          power = stb__clex_pow(10, exponent);
-      if (sign)
-         value /= power;
-      else
-         value *= power;
+      if (value != 0) { // 0*inf would be NaN
+         if (sign)
+            value /= power;
+         else
+            value *= power;
+      }
    }
    *q = p;
    return value;
