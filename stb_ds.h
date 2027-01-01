@@ -51,6 +51,13 @@ COMPILE-TIME OPTIONS
      define both, or neither. Note that at the moment, 'context' will always be NULL.
      @TODO add an array/hash initialization function that takes a memory context pointer.
 
+  #define STBDS_OUT_OF_MEMORY() my_fatal_error()
+
+     Called when growing an array fails, either because the requested size overflows
+     size_t or because STBDS_REALLOC returned NULL. It must not return. The array macros
+     have no way to report failure, so the default is abort(). This define only needs to
+     be set in the file containing #define STB_DS_IMPLEMENTATION.
+
   #define STBDS_UNIT_TESTS
 
      Defines a function stbds_unit_tests() that checks the functioning of the data structures.
@@ -795,6 +802,11 @@ template<class T> static T * stbds_hminit_wrapper(T *a, size_t elemsize) {
 #define STBDS_ASSERT(x)   ((void) 0)
 #endif
 
+#ifndef STBDS_OUT_OF_MEMORY
+#include <stdlib.h>
+#define STBDS_OUT_OF_MEMORY()   abort()
+#endif
+
 #ifdef STBDS_STATISTICS
 #define STBDS_STATS(x)   x
 size_t stbds_array_grow;
@@ -819,25 +831,35 @@ size_t stbds_rehash_items;
 void *stbds_arrgrowf(void *a, size_t elemsize, size_t addlen, size_t min_cap)
 {
   void *b;
-  size_t min_len = stbds_arrlen(a) + addlen;
+  size_t cur_len = (size_t) stbds_arrlen(a);
+  size_t cur_cap = stbds_arrcap(a);
+  size_t min_len;
+  if (addlen > ((size_t)-1) - cur_len)
+    STBDS_OUT_OF_MEMORY();
+  min_len = cur_len + addlen;
 
   // compute the minimum capacity needed
   if (min_len > min_cap)
     min_cap = min_len;
 
-  if (min_cap <= stbds_arrcap(a))
+  if (min_cap <= cur_cap)
     return a;
 
   // increase needed capacity to guarantee O(1) amortized
-  if (min_cap < 2 * stbds_arrcap(a))
-    min_cap = 2 * stbds_arrcap(a);
+  if (cur_cap <= ((size_t)-1) / 2 && min_cap < 2 * cur_cap)
+    min_cap = 2 * cur_cap;
   else if (min_cap < 4)
     min_cap = 4;
+
+  if (elemsize > 0 && min_cap > (((size_t)-1) - sizeof(stbds_array_header)) / elemsize)
+    STBDS_OUT_OF_MEMORY();
 
   //if (num_prev < 65536) if (a) prev_allocs[num_prev++] = (int *) ((char *) a+1);
   //if (num_prev == 2201)
   //  num_prev = num_prev;
   b = STBDS_REALLOC(NULL, (a) ? stbds_header(a) : 0, elemsize * min_cap + sizeof(stbds_array_header));
+  if (b == NULL)
+    STBDS_OUT_OF_MEMORY();
   //if (num_prev < 65536) prev_allocs[num_prev++] = (int *) (char *) b;
   b = (char *) b + sizeof(stbds_array_header);
   if (a == NULL) {
