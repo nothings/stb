@@ -1974,9 +1974,26 @@ static int stbte__slider(int x0, int w, int y, int range, int *value, int id)
 #if defined(_WIN32) && defined(__STDC_WANT_SECURE_LIB__)
    #define stbte__sprintf      sprintf_s
    #define stbte__sizeof(s)    , sizeof(s)
+#elif defined(_MSC_VER) && _MSC_VER < 1900
+   // no snprintf before VS2015, and _vsnprintf doesn't always 0-terminate
+   #include <stdio.h>
+   #include <stdarg.h>
+   static int stbte__snprintf(char *buf, size_t size, const char *fmt, ...)
+   {
+      int n;
+      va_list args;
+      va_start(args, fmt);
+      n = _vsnprintf(buf, size-1, fmt, args);
+      va_end(args);
+      buf[size-1] = 0;
+      return n;
+   }
+   #define stbte__sprintf      stbte__snprintf
+   #define stbte__sizeof(s)    , sizeof(s)
 #else
-   #define stbte__sprintf      sprintf
-   #define stbte__sizeof(s)
+   #include <stdio.h>
+   #define stbte__sprintf      snprintf
+   #define stbte__sizeof(s)    , sizeof(s)
 #endif
 
 static int stbte__float_control(int x0, int y0, int w, float minv, float maxv, float scale, const char *fmt, float *value, int colormode, int id)
