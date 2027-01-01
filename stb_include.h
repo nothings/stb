@@ -113,20 +113,42 @@ STBINCDEF void stb_include_free(char *p)
 static char *stb_include_load_file(char *filename, size_t *plen)
 {
    char *text;
+   long file_size;
    size_t len;
+   size_t read_len;
    FILE *f = fopen(filename, "rb");
    if (f == 0) return 0;
-   fseek(f, 0, SEEK_END);
-   len = (size_t) ftell(f);
+   if (fseek(f, 0, SEEK_END) != 0) {
+      fclose(f);
+      return 0;
+   }
+   file_size = ftell(f);
+   if (file_size < 0) {
+      fclose(f);
+      return 0;
+   }
+   len = (size_t) file_size;
+   if (len == (size_t)-1) {
+      fclose(f);
+      return 0;
+   }
    if (plen) *plen = len;
    text = (char *) STB_INCLUDE_MALLOC(len+1);
    if (text == 0) {
       fclose(f);
       return 0;
    }
-   fseek(f, 0, SEEK_SET);
-   fread(text, 1, len, f);
+   if (fseek(f, 0, SEEK_SET) != 0) {
+      STB_INCLUDE_FREE(text);
+      fclose(f);
+      return 0;
+   }
+   read_len = fread(text, 1, len, f);
    fclose(f);
+   if (read_len != len) {
+      STB_INCLUDE_FREE(text);
+      return 0;
+   }
    text[len] = 0;
    return text;
 }
@@ -139,22 +161,33 @@ typedef struct
    int next_line_after;
 } include_info;
 
-static include_info *stb_include_append_include(include_info *array, int len, int offset, int end, char *filename, int next_line)
-{
-   include_info *z = (include_info *) STB_INCLUDE_REALLOC(array, sizeof(*z) * (len+1));
-   z[len].offset   = offset;
-   z[len].end      = end;
-   z[len].filename = filename;
-   z[len].next_line_after = next_line;
-   return z;
-}
-
 static void stb_include_free_includes(include_info *array, int len)
 {
    int i;
    for (i=0; i < len; ++i)
       STB_INCLUDE_FREE(array[i].filename);
    STB_INCLUDE_FREE(array);
+}
+
+static include_info *stb_include_append_include(include_info *array, int len, int offset, int end, char *filename, int next_line)
+{
+   include_info *z;
+   if (len < 0 || (size_t)len >= ((size_t)-1) / sizeof(*z)) {
+      stb_include_free_includes(array, len > 0 ? len : 0);
+      STB_INCLUDE_FREE(filename);
+      return NULL;
+   }
+   z = (include_info *) STB_INCLUDE_REALLOC(array, sizeof(*z) * ((size_t)len + 1));
+   if (z == NULL) {
+      stb_include_free_includes(array, len);
+      STB_INCLUDE_FREE(filename);
+      return NULL;
+   }
+   z[len].offset   = offset;
+   z[len].end      = end;
+   z[len].filename = filename;
+   z[len].next_line_after = next_line;
+   return z;
 }
 
 static int stb_include_isspace(int ch)
@@ -187,20 +220,35 @@ static int stb_include_find_includes(char *text, include_info **plist)
                while (*t != '"' && *t != '\n' && *t != '\r' && *t != 0)
                   ++t;
                if (*t == '"') {
-                  char *filename = (char *) STB_INCLUDE_MALLOC(t-s+1);
-                  memcpy(filename, s, t-s);
+                  char *filename = (char *) STB_INCLUDE_MALLOC((size_t)(t-s)+1);
+                  if (filename == NULL) {
+                     stb_include_free_includes(list, inc_count);
+                     *plist = NULL;
+                     return -1;
+                  }
+                  memcpy(filename, s, (size_t)(t-s));
                   filename[t-s] = 0;
                   s=t;
                   while (*s != '\r' && *s != '\n' && *s != 0)
                      ++s;
                   // s points to the newline, so s-start is everything except the newline
-                  list = stb_include_append_include(list, inc_count++, start-text, s-text, filename, line_count+1);
+                  list = stb_include_append_include(list, inc_count, (int)(start-text), (int)(s-text), filename, line_count+1);
+                  if (list == NULL) {
+                     *plist = NULL;
+                     return -1;
+                  }
+                  ++inc_count;
                }
             }
          } else if (0==strncmp(s, "inject", 6) && (stb_include_isspace(s[6]) || s[6]==0)) {
             while (*s != '\r' && *s != '\n' && *s != 0)
                ++s;
-            list = stb_include_append_include(list, inc_count++, start-text, s-text, NULL, line_count+1);
+            list = stb_include_append_include(list, inc_count, (int)(start-text), (int)(s-text), NULL, line_count+1);
+            if (list == NULL) {
+               *plist = NULL;
+               return -1;
+            }
+            ++inc_count;
          }
       }
 
@@ -255,12 +303,30 @@ static void stb_include_itoa(char str[9], int n)
    }
 }
 
+static void stb_include_out_of_memory(char *error)
+{
+   if (error) strcpy(error, "Error: out of memory");
+}
+
 static char *stb_include_append(char *str, size_t *curlen, char *addstr, size_t addlen)
 {
-   str = (char *) STB_INCLUDE_REALLOC(str, *curlen + addlen);
-   memcpy(str + *curlen, addstr, addlen);
-   *curlen += addlen;
-   return str;
+   char *new_str;
+   size_t total_len;
+   if (*curlen > ((size_t)-1) - addlen) {
+      STB_INCLUDE_FREE(str);
+      return NULL;
+   }
+   total_len = *curlen + addlen;
+   new_str = (char *) STB_INCLUDE_REALLOC(str, total_len ? total_len : 1);
+   if (new_str == NULL) {
+      STB_INCLUDE_FREE(str);
+      return NULL;
+   }
+   if (addlen > 0) {
+      memcpy(new_str + *curlen, addstr, addlen);
+      *curlen = total_len;
+   }
+   return new_str;
 }
 
 STBINCDEF char *stb_include_string(const char *cstr, const char *cinject, const char *path_to_includes, const char *filename, char error[256])
@@ -273,8 +339,17 @@ STBINCDEF char *stb_include_string(const char *cstr, const char *cinject, const 
    size_t source_len = strlen(str);
    char *text=0;
    size_t textlen=0, last=0;
+   if (num < 0) {
+      stb_include_out_of_memory(error);
+      return NULL;
+   }
    for (i=0; i < num; ++i) {
-      text = stb_include_append(text, &textlen, str+last, inc_list[i].offset - last);
+      text = stb_include_append(text, &textlen, str+last, (size_t)(inc_list[i].offset) - last);
+      if (text == NULL) {
+         stb_include_out_of_memory(error);
+         stb_include_free_includes(inc_list, num);
+         return NULL;
+      }
       // write out line directive for the include
       #ifndef STB_INCLUDE_LINE_NONE
       #ifdef STB_INCLUDE_LINE_GLSL
@@ -296,11 +371,22 @@ STBINCDEF char *stb_include_string(const char *cstr, const char *cinject, const 
          #endif
          strcat(temp, "\n");
          text = stb_include_append(text, &textlen, temp, strlen(temp));
+         if (text == NULL) {
+            stb_include_out_of_memory(error);
+            stb_include_free_includes(inc_list, num);
+            return NULL;
+         }
       }
       #endif
       if (inc_list[i].filename == 0) {
-         if (inject != 0)
+         if (inject != 0) {
             text = stb_include_append(text, &textlen, inject, strlen(inject));
+            if (text == NULL) {
+               stb_include_out_of_memory(error);
+               stb_include_free_includes(inc_list, num);
+               return NULL;
+            }
+         }
       } else {
          char *inc;
          strcpy(temp, path_to_includes);
@@ -310,10 +396,16 @@ STBINCDEF char *stb_include_string(const char *cstr, const char *cinject, const 
          inc = stb_include_file(temp, inject, path_to_includes, error);
          if (inc == NULL) {
             stb_include_free_includes(inc_list, num);
+            STB_INCLUDE_FREE(text);
             return NULL;
          }
          text = stb_include_append(text, &textlen, inc, strlen(inc));
          STB_INCLUDE_FREE(inc);
+         if (text == NULL) {
+            stb_include_out_of_memory(error);
+            stb_include_free_includes(inc_list, num);
+            return NULL;
+         }
       }
       // write out line directive
       #ifndef STB_INCLUDE_LINE_NONE
@@ -330,11 +422,18 @@ STBINCDEF char *stb_include_string(const char *cstr, const char *cinject, const 
          strcat(temp, "source-file");
       #endif
       text = stb_include_append(text, &textlen, temp, strlen(temp));
+      if (text == NULL) {
+         stb_include_out_of_memory(error);
+         stb_include_free_includes(inc_list, num);
+         return NULL;
+      }
       // no newlines, because we kept the #include newlines, which will get appended next
       #endif
-      last = inc_list[i].end;
+      last = (size_t)inc_list[i].end;
    }
    text = stb_include_append(text, &textlen, str+last, source_len - last + 1); // append '\0'
+   if (text == NULL)
+      stb_include_out_of_memory(error);
    stb_include_free_includes(inc_list, num);
    return text;
 }
@@ -345,9 +444,19 @@ STBINCDEF char *stb_include_strings(const char **strs, int count, const char *in
    char *result;
    int i;
    size_t length=0;
-   for (i=0; i < count; ++i)
-      length += strlen(strs[i]);
+   for (i=0; i < count; ++i) {
+      size_t slen = strlen(strs[i]);
+      if (length > ((size_t)-1) - 1 - slen) {
+         stb_include_out_of_memory(error);
+         return NULL;
+      }
+      length += slen;
+   }
    text = (char *) STB_INCLUDE_MALLOC(length+1);
+   if (text == NULL) {
+      stb_include_out_of_memory(error);
+      return NULL;
+   }
    length = 0;
    for (i=0; i < count; ++i) {
       strcpy(text + length, strs[i]);
