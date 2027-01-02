@@ -263,6 +263,23 @@ static char *stb_include_append(char *str, size_t *curlen, char *addstr, size_t 
    return str;
 }
 
+// append src at dst[dst_len], truncating to fit in dst_size bytes including the
+// terminating '\0'; returns the new length
+static size_t stb_include_strlcat(char *dst, size_t dst_size, size_t dst_len, const char *src)
+{
+   size_t src_len;
+   size_t avail;
+   if (dst_size == 0 || dst_len >= dst_size - 1)
+      return dst_len;
+   src_len = strlen(src);
+   avail = dst_size - 1 - dst_len;
+   if (src_len > avail)
+      src_len = avail;
+   memcpy(dst + dst_len, src, src_len);
+   dst[dst_len + src_len] = '\0';
+   return dst_len + src_len;
+}
+
 STBINCDEF char *stb_include_string(const char *cstr, const char *cinject, const char *path_to_includes, const char *filename, char error[256])
 {
    char *str = (char *) cstr;
@@ -273,6 +290,7 @@ STBINCDEF char *stb_include_string(const char *cstr, const char *cinject, const 
    size_t source_len = strlen(str);
    char *text=0;
    size_t textlen=0, last=0;
+   size_t templen;
    for (i=0; i < num; ++i) {
       text = stb_include_append(text, &textlen, str+last, inc_list[i].offset - last);
       // write out line directive for the include
@@ -281,21 +299,23 @@ STBINCDEF char *stb_include_string(const char *cstr, const char *cinject, const 
       if (textlen != 0)  // GLSL #version must appear first, so don't put a #line at the top
       #endif
       {
-         strcpy(temp, "#line ");
+         stb_include_strlcat(temp, sizeof(temp), 0, "#line ");
          stb_include_itoa(temp+6, 1);
-         strcat(temp, " ");
+         templen = 6+8; // stb_include_itoa always writes 8 characters
+         templen = stb_include_strlcat(temp, sizeof(temp), templen, " ");
          #ifdef STB_INCLUDE_LINE_GLSL
          stb_include_itoa(temp+15, i+1);
+         templen = 15+8;
          #else
-         strcat(temp, "\"");
+         templen = stb_include_strlcat(temp, sizeof(temp), templen, "\"");
          if (inc_list[i].filename == 0)
-            strcat(temp, "INJECT");
-         else if (strlen(inc_list[i].filename) < 2048)
-            strcat(temp, inc_list[i].filename);
-         strcat(temp, "\"");
+            templen = stb_include_strlcat(temp, sizeof(temp), templen, "INJECT");
+         else if (strlen(inc_list[i].filename) < 2048) // leave room for the closing quote and newline
+            templen = stb_include_strlcat(temp, sizeof(temp), templen, inc_list[i].filename);
+         templen = stb_include_strlcat(temp, sizeof(temp), templen, "\"");
          #endif
-         strcat(temp, "\n");
-         text = stb_include_append(text, &textlen, temp, strlen(temp));
+         templen = stb_include_strlcat(temp, sizeof(temp), templen, "\n");
+         text = stb_include_append(text, &textlen, temp, templen);
       }
       #endif
       if (inc_list[i].filename == 0) {
@@ -303,10 +323,27 @@ STBINCDEF char *stb_include_string(const char *cstr, const char *cinject, const 
             text = stb_include_append(text, &textlen, inject, strlen(inject));
       } else {
          char *inc;
-         strcpy(temp, path_to_includes);
-         strcat(temp, "/");
-         if (strlen(inc_list[i].filename) < 2048)
-            strcat(temp, inc_list[i].filename);
+         size_t path_len = path_to_includes ? strlen(path_to_includes) : 0;
+         size_t inc_len = strlen(inc_list[i].filename);
+         // need path_len + '/' + inc_len + '\0' <= sizeof(temp), written so it can't wrap
+         if (path_len >= sizeof(temp) - 1 || inc_len >= sizeof(temp) - 1 - path_len) {
+            if (error) {
+               size_t errlen = 0;
+               error[0] = '\0';
+               errlen = stb_include_strlcat(error, 256, errlen, "Error: include path too long '");
+               errlen = stb_include_strlcat(error, 256, errlen, inc_list[i].filename);
+               stb_include_strlcat(error, 256, errlen, "'");
+            }
+            stb_include_free_includes(inc_list, num);
+            STB_INCLUDE_FREE(text);
+            return NULL;
+         }
+         templen = 0;
+         if (path_to_includes) { // if NULL, don't prepend "/", which would mean the filesystem root
+            templen = stb_include_strlcat(temp, sizeof(temp), templen, path_to_includes);
+            templen = stb_include_strlcat(temp, sizeof(temp), templen, "/");
+         }
+         stb_include_strlcat(temp, sizeof(temp), templen, inc_list[i].filename);
          inc = stb_include_file(temp, inject, path_to_includes, error);
          if (inc == NULL) {
             stb_include_free_includes(inc_list, num);
@@ -317,19 +354,21 @@ STBINCDEF char *stb_include_string(const char *cstr, const char *cinject, const 
       }
       // write out line directive
       #ifndef STB_INCLUDE_LINE_NONE
-      strcpy(temp, "\n#line ");
+      stb_include_strlcat(temp, sizeof(temp), 0, "\n#line ");
       stb_include_itoa(temp+6, inc_list[i].next_line_after);
-      strcat(temp, " ");
+      templen = 6+8;
+      templen = stb_include_strlcat(temp, sizeof(temp), templen, " ");
       #ifdef STB_INCLUDE_LINE_GLSL
       stb_include_itoa(temp+15, 0);
+      templen = 15+8;
       #else
       if (filename) {
          if (strlen(filename) < 2048)
-            strcat(temp, filename);
+            templen = stb_include_strlcat(temp, sizeof(temp), templen, filename);
       } else
-         strcat(temp, "source-file");
+         templen = stb_include_strlcat(temp, sizeof(temp), templen, "source-file");
       #endif
-      text = stb_include_append(text, &textlen, temp, strlen(temp));
+      text = stb_include_append(text, &textlen, temp, templen);
       // no newlines, because we kept the #include newlines, which will get appended next
       #endif
       last = inc_list[i].end;
@@ -363,11 +402,15 @@ STBINCDEF char *stb_include_file(const char *cfilename, const char *inject, cons
    char *filename = (char *) cfilename;
    size_t len;
    char *result;
-   char *text = stb_include_load_file(filename, &len);
+   char *text = filename ? stb_include_load_file(filename, &len) : NULL;
    if (text == NULL) {
-      strcpy(error, "Error: couldn't load '");
-      strcat(error, filename);
-      strcat(error, "'");
+      if (error) {
+         size_t errlen = 0;
+         error[0] = '\0';
+         errlen = stb_include_strlcat(error, 256, errlen, "Error: couldn't load '");
+         errlen = stb_include_strlcat(error, 256, errlen, filename ? filename : "(null)");
+         stb_include_strlcat(error, 256, errlen, "'");
+      }
       return 0;
    }
    result = stb_include_string(text, inject, path_to_includes, filename, error);
