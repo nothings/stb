@@ -1972,8 +1972,7 @@ static int stbte__slider(int x0, int w, int y, int range, int *value, int id)
 }
 
 #if defined(_WIN32) && defined(__STDC_WANT_SECURE_LIB__)
-   #define stbte__sprintf      sprintf_s
-   #define stbte__sizeof(s)    , sizeof(s)
+   #define stbte__snprintf     sprintf_s
 #elif defined(_MSC_VER) && _MSC_VER < 1900
    // no snprintf before VS2015, and _vsnprintf doesn't always 0-terminate
    #include <stdio.h>
@@ -1988,12 +1987,9 @@ static int stbte__slider(int x0, int w, int y, int range, int *value, int id)
       buf[size-1] = 0;
       return n;
    }
-   #define stbte__sprintf      stbte__snprintf
-   #define stbte__sizeof(s)    , sizeof(s)
 #else
    #include <stdio.h>
-   #define stbte__sprintf      snprintf
-   #define stbte__sizeof(s)    , sizeof(s)
+   #define stbte__snprintf     snprintf
 #endif
 
 static int stbte__float_control(int x0, int y0, int w, float minv, float maxv, float scale, const char *fmt, float *value, int colormode, int id)
@@ -2004,7 +2000,7 @@ static int stbte__float_control(int x0, int y0, int w, float minv, float maxv, f
    switch (stbte__ui.event) {
       case STBTE__paint: {
          char text[32];
-         stbte__sprintf(text stbte__sizeof(text), fmt ? fmt : "%6.2f", *value);
+         stbte__snprintf(text, sizeof(text), fmt ? fmt : "%6.2f", *value);
          stbte__draw_textbox(x0,y0,x1,y1, text, 1,2, colormode, STBTE__INDEX_FOR_ID(id,0,0));
          break;
       }
@@ -3395,7 +3391,7 @@ static int stbte__info_value(const char *label, int x, int y, int val, int digit
    if (stbte__ui.event == STBTE__paint) {
       int off = 9-stbte__get_char_width(label[0]);
       char text[16];
-      stbte__sprintf(text stbte__sizeof(text), label, digits, val);
+      stbte__snprintf(text, sizeof(text), label, digits, val);
       stbte__draw_text_core(x+off,y, text, 999, STBTE__TEXTCOLOR(STBTE__cpanel),1);
    }
    if (id) {
@@ -3478,7 +3474,7 @@ static void stbte__layers(stbte_tilemap *tm, int x0, int y0, int w, int h)
       int disabled = (tm->solo_layer >= 0 && tm->solo_layer != i);
       if (i-tm->layer_scroll >= 0 && i-tm->layer_scroll < num_rows) {
          if (str == NULL)
-            stbte__sprintf(str=text stbte__sizeof(text), "%2d", i+1);
+            stbte__snprintf(str=text, sizeof(text), "%2d", i+1);
          if (stbte__button(STBTE__clayer_button, str, x0,y,(i+1<10)*2,xoff-2, STBTE__ID(STBTE__layer,i), tm->cur_layer==i,0))
             tm->cur_layer = (tm->cur_layer == i ? -1 : i);
          if (stbte__layerbutton(x0+xoff +  0,y+1,'H',STBTE__ID(STBTE__hide,i), tm->layerinfo[i].hidden,disabled,STBTE__clayer_hide))
